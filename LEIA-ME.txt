@@ -1,9 +1,47 @@
-MINHAS FINANÇAS — versão 2.0 (planejamento)
-1. Para testar, abra Minhas_Financas_v2_teste.html no navegador de um computador.
-2. Para instalar como PWA, publique todos os arquivos desta pasta em uma hospedagem HTTPS (por exemplo GitHub Pages). Abra o endereço e adicione à tela de início. A primeira visita precisa de internet e o cache precisa ser concluído.
-3. Comece em Configurações > Configurar saldo inicial. Escolha o primeiro mês e saldo disponível. Cadastre suas categorias. A Visão Geral pode ser anual ou mensal.
-4. Os cartões C6, Inter e XP já estão cadastrados. O mês da primeira fatura é informado manualmente. Compras parceladas e recorrentes são distribuídas automaticamente.
-5. O saldo projetado usa o mês de referência/fatura. O efetivo usa a data de pagamento/recebimento das movimentações marcadas como realizadas. Faturas são confirmadas integralmente.
-6. Fechamento mensal manual: por segurança, alterações que afetem um mês já fechado ou anterior a ele são bloqueadas até reabertura. Para corrigir meses antigos, reabra os períodos posteriores afetados também.
-7. Faça backup JSON antes de limpar o navegador ou trocar de dispositivo. Os dados ficam no LocalStorage; a versão 1 não migra automaticamente. O Excel é uma fotografia dos valores, não um backup restaurável.
-8. Investimentos: registro manual das posições e histórico. Integração automática com cotações, conciliação de aportes/resgates, projeções de patrimônio e sincronização na nuvem ainda pendentes. Não use os saldos como comprovação bancária.
+MINHAS FINANÇAS 2.4
+
+Atualização e segurança
+
+Mantenha a mesma origem HTTPS, o caminho do GitHub Pages e a instalação do iPhone. Faça um backup JSON antes de atualizar. Depois da publicação, abra com internet, aguarde o cache novo, feche e abra novamente. Não desinstale nem limpe os dados do navegador. O primeiro acesso precisa de internet. O funcionamento offline depende da disponibilidade do armazenamento e do cache do dispositivo.
+
+O app continua usando financas-v2. A migração de categorias é feita em memória e gravada junto à próxima edição. Os identificadores e históricos das categorias reclassificadas permanecem. As chaves auxiliares financas-v2-month e financas-v2-previous guardam o mês selecionado e uma única cópia local anterior à substituição. O tema permanece em financas-theme. Se os dados locais não passarem pela validação, novas gravações normais ficam bloqueadas. Use Backup JSON para guardar o conteúdo original antes de restaurar.
+
+Visão Geral e lançamentos
+
+• Configure o primeiro mês e o saldo inicial. O previsto usa o mês de referência ou da fatura. O saldo efetivo usa as datas de caixa e passa ao mês seguinte. A repetição de despesas vai até dezembro do ano seguinte, com confirmação se houver valores diferentes. Reabra os meses fechados afetados para fazer correções.
+• A fatura contém só lançamentos do cartão. Confirme a fatura integral na Visão Geral. Em Parcelada, informe o primeiro mês a registrar, a parcela atual e o total. Por exemplo, 22 de 24 gera três parcelas. O valor total é dividido pelo número original de parcelas. O resto em centavos vai para a última. O valor por parcela é repetido sem divisão.
+• Dinheiro, PIX e débito aparecem na categoria escolhida. Use Pagar no lançamento ou na célula da categoria. O campo manual dessa célula é adicional. Não digite novamente a soma dos lançamentos.
+
+Compartilhamento
+
+• Marque Compartilhar e informe o percentual de 0 a 100 com até duas casas decimais ou o valor da esposa por ocorrência. O padrão é 50%. A parte da esposa é arredondada ao centavo e a outra é calculada por diferença.
+• Em Despesas Compartilhadas, informe abatimentos com qualquer sinal. O app os grava como descontos. A previsão de Linda ❤️ usa a parte da esposa menos os abatimentos e prevalece sobre a previsão manual no mês integrado. Cada recebimento parcial tem valor e data próprios. Use Estornar para corrigir um recebimento novo.
+• Na versão anterior o total recebido era informativo. Para evitar duplicidade, ele e a receita Linda realizada são considerados sobrepostos até o menor valor. A diferença informativa sem data exige confirmação antes de entrar no caixa. Confira esses meses após migrar.
+• Em Imprimir / Salvar PDF, o total a pagar desconta também os recebimentos registrados. Um total negativo indica crédito da esposa. A impressão usa fundo branco. Se o navegador acrescentar o endereço, desative cabeçalhos e rodapés nas opções de impressão quando disponíveis.
+
+Reserva
+
+• Em Investimentos, selecione o mês inicial para definir o saldo anterior. Informe o rendimento líquido por mês, inclusive negativo. A categoria Reserva registra os aportes e a receita Resgate registra as retiradas. A previsão inclui pendências por referência. O efetivo usa a data de realização. Rendimentos manuais alteram apenas a reserva.
+• A categoria genérica Aportes e os demais ativos manuais permanecem independentes para preservar o histórico. Se um ativo manual já representar a reserva, separe esse valor antes de alimentar a reserva automática para evitar duplicação.
+
+Importação local e recuperação
+
+• No iPhone, salve o arquivo em Arquivos e deixe-o disponível localmente. Em Configurações, faça Backup JSON. Use Restaurar backup para escolher um JSON v2 ou um TXT com o mesmo conteúdo. Também é possível colar o JSON. São aceitos os esquemas v2 presentes no histórico deste repositório. A versão 1 não tem esquema disponível para migração.
+• Para Finanças 2027.xlsx, selecione Importar Excel e confira a prévia antes de tocar em Substituir todos os registros e confirmar. A operação substitui o conjunto financeiro inteiro, inclusive ativos e fechamentos anteriores. Não há mesclagem. Cancelar mantém os registros. O primeiro mês com dados abre ao concluir. A partir daí o último mês visitado é lembrado.
+• Use Recuperar dados anteriores à importação para voltar à cópia local. Sem espaço para preservar os registros atuais, a substituição é interrompida. O backup externo continua essencial.
+• O leitor local aceita XLSX sem senha, de até 25 MB e até 64 MB de XML lido. Arquivos compactados requerem suporte a DecompressionStream com deflate-raw. Use Safari atualizado. Fórmulas precisam dos resultados salvos pelo Excel. Nenhuma fórmula é executada pelo app.
+• Em Visão Geral, use meses em colunas, de preferência Jan/2027 ou datas do Excel no sistema 1900. Para meses sem ano, informe o ano no nome da aba ou do arquivo. Categorias ficam nas linhas, sob Receitas, Investimentos, Despesas fixas e Despesas variáveis. Saldo inicial pode ser informado. Linhas de totais e resumos de cartões são ignoradas. O consolidado de uma categoria deve incluir os pagamentos fora do crédito discriminados em Lançamentos.
+• Em Lançamentos, use Mês da fatura, Cartão, Descrição, Parcela e Valor. Cartões reconhecidos são C6, Inter e XP. Para PIX, Dinheiro ou Débito, acrescente Categoria. Cada linha corresponde à ocorrência informada. O leitor preserva a numeração sem inventar parcelas futuras. Valor corresponde ao valor daquela linha. Para dividir o total original, use o título Valor total da compra e parcela no formato 22/24.
+• Rateios podem estar em Parte da esposa, Percentual ou Compartilhada (Sim indica 50%). Uma aba Despesas Compartilhadas pode detalhar itens com mês, descrição, valor integral e parte da esposa. O vínculo deve ser inequívoco. Valores negativos nessa aba são abatimentos. Os registros entram pendentes. Confira sempre os totais e cancele se a estrutura divergir. O Excel é um relatório e não substitui o backup JSON.
+• O app não envia planilhas ou backups. Compartilhar pelo WhatsApp é uma ação manual. Não adicione dados pessoais ao repositório.
+
+Desenvolvimento
+
+app.js contém telas e lançamentos. finance.js concentra rateios, categorias e reserva. storage.js valida e restaura. import.js lê XLSX. xlsx.js exporta. Atualize a versão do cache em sw.js a cada alteração publicada. Não há autenticação, sincronização, serviços de nuvem, cotações automáticas ou simuladores.
+
+Para testar, abra dois terminais na raiz, com Python, Playwright, Chromium em /usr/bin/chromium, openpyxl e pdftotext disponíveis. Execute no primeiro
+python -m http.server 3174 --bind 127.0.0.1
+No segundo execute
+python tests/check.py http://localhost:3174/
+
+Os testes usam um perfil descartável e dados fictícios. A suíte cobre rateios, cálculos e centavos, parcelas entre anos, PIX recorrente, repetição, integração com Linda, abatimentos, recebimento parcial, reserva, fechamento, transporte de saldo, JSON antigo, falha de gravação, recuperação, XLSX, PDF multipágina, larguras de 390 e 1350 pixels e recarga offline. Antes de publicar, confira também no Safari e na PWA instalada em um iPhone, inclusive o seletor Arquivos, a atualização de cache e a impressão.
