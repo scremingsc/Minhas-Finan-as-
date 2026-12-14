@@ -158,9 +158,10 @@ function validate(d) {
     );
   return d;
 }
-function replaceData(d) {
+function replaceData(d, excelConfirmed = false) {
   validate(d);
   if (
+    !excelConfirmed &&
     !confirm(
       "Substituir integralmente TODOS os registros deste dispositivo? Início " +
         monthLabel(d.start) +

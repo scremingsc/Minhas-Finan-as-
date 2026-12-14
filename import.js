@@ -447,7 +447,13 @@ function preview(d) {
   }
   modal(
     "Prévia do Excel",
-    "<p>Saldo inicial " +
+    "<p>Prévia sem alterações. " +
+      Object.keys(d.cells).length +
+      " valores e " +
+      d.purchases.length +
+      " lançamentos. Primeiro mês " +
+      monthLabel(d.start) +
+      ".</p><p>Saldo inicial " +
       money(d.initial) +
       "<br>Receitas " +
       money(income) +
@@ -469,8 +475,18 @@ function preview(d) {
             "</td></tr>",
         )
         .join("") +
-      "</table></div>",
-    () => replaceData(d),
+      '</table></div><p>Guarde um backup antes de continuar.</p><label style="flex-direction:row"><input type="checkbox" name="replace" required>Confirmo a substituição de todos os registros locais pelos desta planilha.</label><p role="alert" class="neg" id="importError"></p>',
+    (f) => {
+      if (!f.has("replace")) return false;
+      try {
+        const saved = replaceData(d, true);
+        if (saved) window.scrollTo(0, 0);
+        return saved;
+      } catch (err) {
+        $("importError").textContent = err.message;
+        return false;
+      }
+    },
   );
   $("dialogForm").querySelector("button[type=submit]").textContent =
     "Substituir todos os registros";

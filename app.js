@@ -937,7 +937,7 @@ function settings() {
     )
     .join(
       "",
-    )}</div><div class="panel"><h2>Cartões</h2><button data-act="card">+ Cartão</button>${db.cards.map((c) => `<div class="line">${esc(c.name)} <button data-act="card" data-id="${c.id}">Renomear</button></div>`).join("")}</div><div class="panel"><h2>Dados e exportação</h2><label>Importar Excel (.xlsx) com prévia<input type="file" id="excelFile" accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"></label><button data-act="recover">Recuperar dados anteriores à importação</button><div class="actions"><button data-act="export">Exportar Excel · ${year}</button><button data-act="backup">Backup JSON</button><button data-act="restore">Restaurar backup</button></div><div style="margin-top:12px"><label for="restoreFile">Selecionar arquivo de dados (JSON ou TXT)</label><input id="restoreFile" type="file" style="display:block;width:100%;margin:8px 0"><small>Se o iPhone não abrir o seletor de arquivos, cole o conteúdo do backup abaixo.</small><textarea id="restoreText" rows="3" style="width:100%;margin:8px 0" placeholder="Cole aqui o conteúdo do arquivo JSON"></textarea><button data-act="restoreText">Carregar dados colados</button></div><p class="muted">Dados armazenados neste navegador. Sincronização online ainda não disponível. Faça backups periódicos. A versão 1 não é importada automaticamente.</p></div>`;
+    )}</div><div class="panel"><h2>Cartões</h2><button data-act="card">+ Cartão</button>${db.cards.map((c) => `<div class="line">${esc(c.name)} <button data-act="card" data-id="${c.id}">Renomear</button></div>`).join("")}</div><div class="panel"><h2>Dados e exportação</h2><label>Importar Excel (.xlsx) com prévia<input type="file" id="excelFile" accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"></label><p role="status" id="excelStatus">Selecione o arquivo local e confira a prévia antes de confirmar.</p><button data-act="recover">Recuperar dados anteriores à importação</button><div class="actions"><button data-act="export">Exportar Excel · ${year}</button><button data-act="backup">Backup JSON</button><button data-act="restore">Restaurar backup</button></div><div style="margin-top:12px"><label for="restoreFile">Selecionar arquivo de dados (JSON ou TXT)</label><input id="restoreFile" type="file" style="display:block;width:100%;margin:8px 0"><small>Se o iPhone não abrir o seletor de arquivos, cole o conteúdo do backup abaixo.</small><textarea id="restoreText" rows="3" style="width:100%;margin:8px 0" placeholder="Cole aqui o conteúdo do arquivo JSON"></textarea><button data-act="restoreText">Carregar dados colados</button></div><p class="muted">Dados armazenados neste navegador. Sincronização online ainda não disponível. Faça backups periódicos. A versão 1 não é importada automaticamente.</p></div>`;
 }
 function editCategory(id) {
   let c = db.cats.find((c) => c.id === id);
@@ -1373,11 +1373,20 @@ document.addEventListener("click", (e) => {
 document.addEventListener("change", async (e) => {
   let t = e.target;
   if (t.id === "excelFile" && t.files[0]) {
+    const status = $("excelStatus");
+    status.textContent = "Lendo planilha neste dispositivo…";
+    t.disabled = true;
     try {
-      preview(await parseBook(t.files[0]));
+      const data = await parseBook(t.files[0]);
+      if (!t.isConnected) return;
+      status.textContent =
+        "Planilha lida. Se cancelou, selecione o arquivo novamente.";
+      preview(data);
     } catch (e) {
-      alert("Excel: " + e.message);
+      status.textContent =
+        "Excel — " + e.message + " Nenhum registro foi substituído.";
     } finally {
+      t.disabled = false;
       t.value = "";
     }
   }

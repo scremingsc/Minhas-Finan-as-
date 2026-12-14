@@ -1,4 +1,4 @@
-const CACHE = "minhas-financas-v2.4";
+const CACHE = "minhas-financas-v2.4-import1";
 const assets = [
   "./",
   "index.html",
