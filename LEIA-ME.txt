@@ -1,4 +1,4 @@
-MINHAS FINANÇAS — versão 2.4 (em revisão)
+MINHAS FINANÇAS — versão 2.4.1
 1. Para testar, abra Minhas_Financas_v2_teste.html no navegador de um computador.
 2. Para instalar como PWA, publique todos os arquivos desta pasta em uma hospedagem HTTPS (por exemplo GitHub Pages). Abra o endereço e adicione à tela de início. A primeira visita precisa de internet e o cache precisa ser concluído.
 3. Comece em Configurações > Configurar saldo inicial. Escolha o primeiro mês e saldo disponível. Cadastre suas categorias. A Visão Geral pode ser anual ou mensal.
@@ -8,4 +8,6 @@ MINHAS FINANÇAS — versão 2.4 (em revisão)
 7. Faça backup JSON antes de limpar o navegador ou trocar de dispositivo. Os dados ficam no LocalStorage; a versão 1 não migra automaticamente. O Excel é uma fotografia dos valores, não um backup restaurável.
 8. Investimentos: registro manual das posições e histórico. Integração automática com cotações, conciliação de aportes/resgates, projeções de patrimônio e sincronização na nuvem ainda pendentes. Não use os saldos como comprovação bancária.
 
-Versão 2.4: PDF simplificado, rateio por valor ou percentual, abatimentos, parcelas em andamento, categorias reclassificadas, memória do mês e recuperação do backup anterior. Dados financeiros permanecem locais. A importação Excel, integração de recebimentos, pagamentos fora dos cartões e reserva automática ainda requerem implementação e testes.
+Versão 2.4: PDF simplificado, rateio por valor ou percentual, abatimentos, parcelas em andamento, categorias reclassificadas, memória do mês e recuperação do backup anterior. Dados financeiros permanecem locais. A importação Excel permanece pendente.
+
+Versão 2.4.1: Linda ❤️ é calculada pelo rateio líquido; registre transferências com data, inclusive parciais. Recebimentos anteriores sem data permanecem informativos até confirmação; valores manuais antigos sem rateios permanecem como previsão. Meses já fechados são preservados até reabertura. Dinheiro, PIX e débito: registre pela aba Lançamentos, escolha categoria e confirme data efetiva, sem repetir o valor manualmente na Visão Geral. Reserva: configure o saldo inicial na aba Investimentos; categorias Reserva e Resgate alimentam a reserva, e rendimentos líquidos podem ser registrados manualmente. Somar a reserva ao patrimônio apenas se não estiver nos ativos manuais. Importação de Excel e sincronização ainda não disponíveis. Testes de lógica executados com dados fictícios; testes no iPhone pendentes.
