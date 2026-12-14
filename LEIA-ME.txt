@@ -1,4 +1,4 @@
-MINHAS FINANÇAS — versão 2.0 (planejamento)
+MINHAS FINANÇAS — versão 2.4 (em revisão)
 1. Para testar, abra Minhas_Financas_v2_teste.html no navegador de um computador.
 2. Para instalar como PWA, publique todos os arquivos desta pasta em uma hospedagem HTTPS (por exemplo GitHub Pages). Abra o endereço e adicione à tela de início. A primeira visita precisa de internet e o cache precisa ser concluído.
 3. Comece em Configurações > Configurar saldo inicial. Escolha o primeiro mês e saldo disponível. Cadastre suas categorias. A Visão Geral pode ser anual ou mensal.
@@ -7,3 +7,5 @@ MINHAS FINANÇAS — versão 2.0 (planejamento)
 6. Fechamento mensal manual: por segurança, alterações que afetem um mês já fechado ou anterior a ele são bloqueadas até reabertura. Para corrigir meses antigos, reabra os períodos posteriores afetados também.
 7. Faça backup JSON antes de limpar o navegador ou trocar de dispositivo. Os dados ficam no LocalStorage; a versão 1 não migra automaticamente. O Excel é uma fotografia dos valores, não um backup restaurável.
 8. Investimentos: registro manual das posições e histórico. Integração automática com cotações, conciliação de aportes/resgates, projeções de patrimônio e sincronização na nuvem ainda pendentes. Não use os saldos como comprovação bancária.
+
+Versão 2.4: PDF simplificado, rateio por valor ou percentual, abatimentos, parcelas em andamento, categorias reclassificadas, memória do mês e recuperação do backup anterior. Dados financeiros permanecem locais. A importação Excel, integração de recebimentos, pagamentos fora dos cartões e reserva automática ainda requerem implementação e testes.
