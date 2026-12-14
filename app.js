@@ -937,7 +937,7 @@ function settings() {
     )
     .join(
       "",
-    )}</div><div class="panel"><h2>Cartões</h2><button data-act="card">+ Cartão</button>${db.cards.map((c) => `<div class="line">${esc(c.name)} <button data-act="card" data-id="${c.id}">Renomear</button></div>`).join("")}</div><div class="panel"><h2>Dados e exportação</h2><label>Importar Excel (.xlsx) com prévia<input type="file" id="excelFile" accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"></label><p role="status" id="excelStatus">Selecione o arquivo local e confira a prévia antes de confirmar.</p><button data-act="recover">Recuperar dados anteriores à importação</button><div class="actions"><button data-act="export">Exportar Excel · ${year}</button><button data-act="backup">Backup JSON</button><button data-act="restore">Restaurar backup</button></div><div style="margin-top:12px"><label for="restoreFile">Selecionar arquivo de dados (JSON ou TXT)</label><input id="restoreFile" type="file" style="display:block;width:100%;margin:8px 0"><small>Se o iPhone não abrir o seletor de arquivos, cole o conteúdo do backup abaixo.</small><textarea id="restoreText" rows="3" style="width:100%;margin:8px 0" placeholder="Cole aqui o conteúdo do arquivo JSON"></textarea><button data-act="restoreText">Carregar dados colados</button></div><p class="muted">Dados armazenados neste navegador. Sincronização online ainda não disponível. Faça backups periódicos. A versão 1 não é importada automaticamente.</p></div>`;
+    )}</div><div class="panel"><h2>Cartões</h2><button data-act="card">+ Cartão</button>${db.cards.map((c) => `<div class="line">${esc(c.name)} <button data-act="card" data-id="${c.id}">Renomear</button></div>`).join("")}</div><div class="panel"><h2>Dados e exportação</h2><label>Importar Excel (.xlsx) com prévia<input type="file" id="excelFile"></label><p role="status" id="excelStatus">No iPhone, escolha o arquivo .xlsx em Arquivos. Se estiver no iCloud, baixe-o primeiro. Confira a prévia antes de confirmar.</p><button data-act="recover">Recuperar dados anteriores à importação</button><div class="actions"><button data-act="export">Exportar Excel · ${year}</button><button data-act="backup">Backup JSON</button><button data-act="restore">Restaurar backup</button></div><div style="margin-top:12px"><label for="restoreFile">Selecionar arquivo de dados (JSON ou TXT)</label><input id="restoreFile" type="file" style="display:block;width:100%;margin:8px 0"><small>Se o iPhone não abrir o seletor de arquivos, cole o conteúdo do backup abaixo.</small><textarea id="restoreText" rows="3" style="width:100%;margin:8px 0" placeholder="Cole aqui o conteúdo do arquivo JSON"></textarea><button data-act="restoreText">Carregar dados colados</button></div><p class="muted">Dados armazenados neste navegador. Sincronização online ainda não disponível. Faça backups periódicos. A versão 1 não é importada automaticamente.</p></div>`;
 }
 function editCategory(id) {
   let c = db.cats.find((c) => c.id === id);
@@ -1377,14 +1377,27 @@ document.addEventListener("change", async (e) => {
     status.textContent = "Lendo planilha neste dispositivo…";
     t.disabled = true;
     try {
-      const data = await parseBook(t.files[0]);
+      const file = t.files[0];
+      if (!/\.xlsx$/i.test(file.name))
+        throw Error(
+          "Escolha a planilha no formato Excel (.xlsx). No Numbers, use Exportar → Excel.",
+        );
+      if (!file.size)
+        throw Error(
+          "Arquivo vazio ou indisponível. Baixe uma cópia em No Meu iPhone.",
+        );
+      const data = await parseBook(file);
       if (!t.isConnected) return;
       status.textContent =
         "Planilha lida. Se cancelou, selecione o arquivo novamente.";
       preview(data);
     } catch (e) {
       status.textContent =
-        "Excel — " + e.message + " Nenhum registro foi substituído.";
+        "Excel — " +
+        (e.name === "NotReadableError" || e.name === "NotFoundError"
+          ? "Não foi possível ler o arquivo. Salve uma cópia em No Meu iPhone e tente novamente."
+          : e.message) +
+        " Nenhum registro foi substituído.";
     } finally {
       t.disabled = false;
       t.value = "";
@@ -1430,7 +1443,10 @@ $("theme").onclick = () => {
     );
   } catch {}
 };
+const openImport = new URLSearchParams(location.search).has("importar");
+if (openImport) page = "settings";
 render();
+if (openImport) $("excelFile").scrollIntoView({ block: "center" });
 if (location.protocol === "https:" || location.hostname === "localhost") {
   let controlled = !!navigator.serviceWorker?.controller;
   navigator.serviceWorker?.addEventListener("controllerchange", () => {

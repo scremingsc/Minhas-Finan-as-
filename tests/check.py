@@ -86,12 +86,16 @@ with TemporaryDirectory() as tmp, sync_playwright() as pw:
  for card in ['C6','Inter','XP']:s.append([datetime(2027,11,1),card,'Teste','22/24',10.01,'Sim'])
  s.append(['Total','','Total','',30.03])
  file=Path(tmp)/'Finanças 2027.xlsx';w.save(file)
+ p.goto(sys.argv[1]+'?importar=1')
+ assert p.locator('#excelFile').get_attribute('accept') is None
+ p.set_input_files('#excelFile',{'name':'teste.numbers','mimeType':'application/octet-stream','buffer':b'teste'})
+ p.wait_for_selector('#excelStatus:text("Exportar")')
  ev("window.savedDialogs={confirm,alert};window.confirm=()=>false;window.alert=()=>{}")
  p.set_input_files('#excelFile',{'name':'erro.xlsx','mimeType':'application/octet-stream','buffer':b'invalido'})
  p.wait_for_selector('#excelStatus:text("Nenhum registro")')
  assert ev('localStorage.getItem(key)')==old
  for cancel in [True,False]:
-  p.set_input_files('#excelFile',file)
+  p.set_input_files('#excelFile',{'name':file.name,'mimeType':'application/octet-stream','buffer':file.read_bytes()})
   p.wait_for_selector('dialog[open]')
   if cancel:
    click('dismiss');assert ev('localStorage.getItem(key)')==old
@@ -99,7 +103,7 @@ with TemporaryDirectory() as tmp, sync_playwright() as pw:
    p.click('#modal [type=submit]')
    assert ev("$('modal').open && localStorage.getItem(key)") == old
    p.check('[name=replace]');submit()
- ev("Object.assign(window,savedDialogs)")
+ ev("Object.assign(window,savedDialogs);history.replaceState(null,'',location.pathname)")
  assert ev("month==='2027-11'&&db.purchases.length===3&&entries(month)[0].part==='22/24'&&sharedTotals(month).wife===1503&&sumGroup('income',month)===124959&&actual(month)===0")
  tab('settings');click('recover')
  assert ev("db.closed[month]&&actual(month)===-390")
