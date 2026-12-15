@@ -1,4 +1,4 @@
-const VERSION='2.4.12',CACHE='minhas-financas-v'+VERSION;
+const VERSION='2.4.13',CACHE='minhas-financas-v'+VERSION;
 const assets=['./','index.html','app.js','xlsx.js','manifest.json','icon-192.png','icon-512.png','apple-touch-icon.png'];
 self.addEventListener('install',e=>e.waitUntil(caches.open(CACHE).then(c=>c.addAll(assets.map(p=>new Request(new URL(p,self.registration.scope),{cache:'reload'})))).then(()=>self.skipWaiting())));
 self.addEventListener('activate',e=>e.waitUntil(caches.keys().then(keys=>Promise.all(keys.filter(k=>k.startsWith('minhas-financas-')&&k!==CACHE).map(k=>caches.delete(k)))).then(()=>self.clients.claim())));
