@@ -1,5 +1,5 @@
 'use strict';
-const APP_VERSION='2.4.40';
+const APP_VERSION='2.4.41';
 const $=id=>document.getElementById(id), esc=x=>String(x??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])), money=x=>new Intl.NumberFormat('pt-BR',{style:'currency',currency:'BRL'}).format(x/100), fmt=x=>x?(x/100).toFixed(2).replace('.',','):'', cents=x=>{let s=String(x??'').replace(/R\$\s*/g,'').trim();if(!s)return 0;if(s.includes(','))s=s.replace(/\./g,'').replace(',','.');let n=Number(s);if(!Number.isFinite(n)||Math.abs(n)>1e10)throw Error('Valor inválido.');return Math.round(n*100)}, uid=()=>globalThis.crypto?.randomUUID?.()||Math.random().toString(36).slice(2)+Date.now(), now=()=>{let d=new Date();return new Date(d-d.getTimezoneOffset()*60000).toISOString().slice(0,10)}, current=now().slice(0,7), months=['Jan','Fev','Mar','Abr','Mai','Jun','Jul','Ago','Set','Out','Nov','Dez'], groups={income:'Receitas',invest:'Investimentos',fixed:'Despesas fixas',variable:'Despesas variáveis'}, sign=g=>g==='income'?1:-1, ym=(y,m)=>`${y}-${String(m+1).padStart(2,'0')}`, shift=(m,n)=>{let [y,k]=m.split('-').map(Number),i=y*12+k-1+n;return ym(Math.floor(i/12),i%12)}, monthLabel=m=>`${months[Number(m.slice(5))-1]}/${m.slice(0,4)}`, key='financas-v2', fresh=()=>({version:2,start:current,initial:0,cats:[['income','Salário'],['income','Outras receitas'],['invest','Aportes'],['fixed','Moradia'],['fixed','Internet'],['variable','Energia'],['variable','Água'],['variable','Outras despesas']].map(([g,name])=>({id:uid(),g,name})),cards:['C6','Inter','XP'].map(name=>({id:uid(),name})),cells:{},purchases:[],payments:{},closed:{},assets:[],sharedReceipts:{},sharedAdjustments:{},sharedManualExpenses:{}});
 const extraIncome=['Resgate','Comissão','Streaming','Mãe','Gaby','Linda ❤️','IRPF'];
 function migrateIncome21(obj){if(obj.income21===true)return false;const normalize=s=>String(s).normalize('NFC').trim().toLocaleLowerCase('pt-BR').replace(/[\uFE0E\uFE0F]/g,'');for(const name of extraIncome){if(!obj.cats.some(c=>c.g==='income'&&normalize(c.name)===normalize(name))){let i=obj.cats.map(c=>c.g).lastIndexOf('income');obj.cats.splice(i+1,0,{id:uid(),g:'income',name})}}obj.income21=true;return true;}
@@ -55,11 +55,25 @@ function categoryDetails(id,m){
  let body='<h2 tabindex="-1">'+esc(c.name)+' · '+esc(monthLabel(m))+'</h2><div class="category-total"><small>Total do mês</small><strong class="'+(c.g==='income'?'pos':'')+'">'+money(cell(id,m).v)+'</strong></div>';
  if(x.v||x.done||x.share)body+='<div class="category-detail-row"><span><strong>Valor manual já lançado</strong><small>'+ (x.share?'Dividida':'Valor anterior preservado')+'</small></span><strong>'+money(x.v)+'</strong><button type="button" data-act="editManualCell" data-id="'+esc(id)+'" data-m="'+esc(m)+'" '+(locked?'disabled':'')+'>Editar</button></div>';
  body+=old.map(r=>'<div class="category-detail-row"><span>'+esc(r.desc)+'<small>Lançamento anterior</small></span><strong>'+money(r.v)+'</strong></div>').join('');
- body+=rows.slice().reverse().map(r=>'<div class="category-detail-row"><span>'+esc(r.desc)+'</span><strong>'+money(r.v)+'</strong>'+categoryItemActions(r,locked)+'</div>').join('');
+ body+=rows.slice().reverse().map(r=>'<div class="category-detail-row"><span>'+esc(r.desc)+(r.seriesId?'<small>Recorrente</small>':'')+'</span><strong>'+money(r.v)+'</strong>'+categoryItemActions(r,locked)+'</div>').join('');
  if(!x.v&&!old.length&&!rows.length)body+='<p class="muted">Nenhum valor lançado neste mês.</p>';
  body+='<div class="actions category-detail-toolbar"><button type="button" class="primary" data-act="newCategoryEntry" data-id="'+esc(id)+'" data-m="'+esc(m)+'" '+(locked?'disabled':'')+'>+ Novo lançamento</button>'+(x.v||x.done||x.share?'':'<button type="button" data-act="editManualCell" data-id="'+esc(id)+'" data-m="'+esc(m)+'" '+(locked?'disabled':'')+'>Editar valor manual</button>')+'<button type="button" data-act="dismiss">Fechar</button></div>';
  if(d.open)d.close();d.innerHTML='<div class="category-details">'+body+'</div>';d.showModal();d.querySelector('h2').focus({preventScroll:true});
 }
+function categorySeriesTargets(r,scope){
+ if(!r.seriesId||scope==='one')return [r];
+ if(!['future','all'].includes(scope))throw Error('Escolha o período da alteração.');
+ return categoryRows().filter(z=>z.seriesId===r.seriesId&&(scope==='all'||z.m>=r.m));
+}
+function categoryRepeatMonths(m,n){
+ if(!Number.isSafeInteger(n)||n<2||n>600)throw Error('Informe uma quantidade de 2 a 600 meses, incluindo o mês de referência.');
+ let ms=Array.from({length:n},(_,i)=>shift(m,i));
+ if(ms.some(t=>!/^\d{4}-(0[1-9]|1[0-2])$/.test(t)))throw Error('Período inválido.');
+ return ms;
+}
+function categorySeriesScope(){return sel('Aplicar alteração','scope',[['one','Somente este mês'],['future','Este mês e os seguintes'],['all','Todos os lançamentos da série']],'one')}
+function categoryRepeatFields(){return check('Repetir lançamento mensalmente','repeatCategory',false)+'<div data-category-repeat-fields hidden>'+field('Quantidade de meses','repeatMonths','','number','min="2" max="600" step="1" required disabled')+'<p class="muted">Inclui o mês de referência. Os lançamentos existentes nos demais meses serão preservados.</p></div>'}
+function guardCategoryEntry(r){guard(r.m);if(r.done&&r.date)guard(r.date.slice(0,7))}
 function editCategoryEntry(id='',cat='',ref=filterMonth||month){
  let r=id?categoryRows().find(x=>x.id===id):null;
  if(id&&!r)return;
@@ -70,13 +84,17 @@ function editCategoryEntry(id='',cat='',ref=filterMonth||month){
  let d=$('modal'),fromDetails=!!d.querySelector('.category-details')&&d.open;
  if(d.open)d.close();
  let form='<p class="muted">Mês de referência: <strong>'+esc(monthLabel(m))+'</strong></p>'+sel('Categoria','cat',[['','Selecione a categoria'],...opts],selected)+field('Valor (R$)','amount',r?fmt(r.v):'','text','required')+field('Descrição','desc',r?.desc||'','text','required maxlength="240"');
- if(!r)form+= '<p class="muted" data-category-existing></p>'+check('Detalhar parte do valor manual já cadastrado, sem aumentar o total','split',false);
+ if(!r)form+='<p class="muted" data-category-existing></p>'+check('Detalhar parte do valor manual já cadastrado, sem aumentar o total','split',false);
+ if(r?.seriesId)form+=categorySeriesScope();else form+=categoryRepeatFields();
  modal(r?'Editar lançamento por categoria':'Novo lançamento por categoria',form,f=>{
-  let dest=String(f.get('cat')||''),desc=String(f.get('desc')||'').trim(),v=cents(f.get('amount')),split=!r&&f.has('split');
+  let dest=String(f.get('cat')||''),desc=String(f.get('desc')||'').trim(),v=cents(f.get('amount')),split=!r&&f.has('split'),repeat=!r?.seriesId&&f.has('repeatCategory');
   if(!categoryEligible(dest)||!desc||v<=0)throw Error('Selecione uma categoria, informe a descrição e um valor positivo.');
+  if(split&&repeat)throw Error('O detalhamento de um valor manual existente é exclusivo deste mês. Para repetir, desmarque essa opção.');
+  let ms=repeat?categoryRepeatMonths(m,Number(f.get('repeatMonths'))):[m];
   const result=update(()=>{
-   guard(m);let old=r&&categoryRows().find(z=>z.id===r.id);if(r&&!old)throw Error('Lançamento não encontrado.');
-   if(old?.done&&old.date)guard(old.date.slice(0,7));
+   let old=r&&categoryRows().find(z=>z.id===r.id);if(r&&!old)throw Error('Lançamento não encontrado.');
+   let scope=String(f.get('scope')||'one'),selectedRows=old?categorySeriesTargets(old,scope):[];
+   for(const t of ms)guard(t);for(const z of selectedRows)guardCategoryEntry(z);
    let x=rawCell(dest,m),done=!!old?.done,date=old?.date||'';
    if(split){
     if(!x.v||x.v<v)throw Error('O valor manual disponível é insuficiente. Desmarque a opção para acrescentar ao total.');
@@ -85,20 +103,45 @@ function editCategoryEntry(id='',cat='',ref=filterMonth||month){
     db.cells[dest+'|'+m]={...x,v:x.v-v};
    }
    db.categoryEntries??=[];
-   let next={id:old?.id||uid(),cat:dest,m,desc,v,done,date};
-   if(old)db.categoryEntries=db.categoryEntries.map(z=>z.id===old.id?next:z);else db.categoryEntries.push(next);
-  },'Lançamento salvo.');
+   let seriesId=old?.seriesId||(repeat?uid():undefined);
+   if(old){
+    let ids=new Set(selectedRows.map(z=>z.id));
+    db.categoryEntries=db.categoryEntries.map(z=>ids.has(z.id)?{...z,cat:dest,desc,v,...(seriesId?{seriesId}:{})}:z);
+   }else db.categoryEntries.push({id:uid(),cat:dest,m,desc,v,done,date,...(seriesId?{seriesId}:{})});
+   if(repeat)for(const t of ms.slice(1))db.categoryEntries.push({id:uid(),cat:dest,m:t,desc,v,done:false,date:'',seriesId});
+  },repeat?'Lançamentos mensais salvos.':'Lançamento salvo.');
   if(result&&fromDetails)setTimeout(()=>categoryDetails(dest,m),0);
   return result;
  });
- let formEl=$('dialogForm');if(!r){
-  let hint=formEl.querySelector('[data-category-existing]'),splitInput=formEl.elements.split;
-  const refresh=()=>{let value=formEl.elements.cat.value,x=rawCell(value,m);hint.textContent=!value?'':x.v?'Valor manual existente: '+money(x.v)+(x.share?' (possui rateio).':' — novos valores serão somados, salvo se marcar a opção abaixo.'):'Não há valor manual cadastrado para esta categoria.';splitInput.disabled=!value||!x.v||!!x.share;if(splitInput.disabled)splitInput.checked=false};
-  formEl.elements.cat.addEventListener('change',refresh);refresh();
+ let formEl=$('dialogForm'),repeatInput=formEl.elements.repeatCategory,repeatMonths=formEl.elements.repeatMonths,splitInput=formEl.elements.split;
+ if(repeatInput){
+  let section=formEl.querySelector('[data-category-repeat-fields]'),hint=formEl.querySelector('[data-category-existing]');
+  const refresh=()=>{
+   let value=formEl.elements.cat.value,x=rawCell(value,m),repeat=repeatInput.checked;
+   if(section){section.hidden=!repeat;repeatMonths.disabled=!repeat}
+   if(hint)hint.textContent=!value?'':x.v?'Valor manual existente: '+money(x.v)+(x.share?' (possui rateio).':' — novos valores serão somados.'):'Não há valor manual cadastrado para esta categoria.';
+   if(splitInput){splitInput.disabled=repeat||!value||!x.v||!!x.share;if(splitInput.disabled)splitInput.checked=false}
+  };
+  formEl.elements.cat.addEventListener('change',refresh);repeatInput.addEventListener('change',refresh);refresh();
  }
 }
-function deleteCategoryEntry(id){let r=categoryRows().find(z=>z.id===id);if(!r||!confirm('Excluir este lançamento por categoria?'))return;let reopen=$('modal').open&&!!$('modal').querySelector('.category-details');let ok=update(()=>{guard(r.m);if(r.done&&r.date)guard(r.date.slice(0,7));db.categoryEntries=db.categoryEntries.filter(z=>z.id!==id)});if(ok&&reopen)categoryDetails(r.cat,r.m)}
-function categoryEntriesPanel(m){let rows=categoryRows(m);if(!rows.length)return '';let locked=!categoryCanEdit(m);return '<div class="panel category-entries-panel"><h2>Lançamentos por categoria · '+esc(monthLabel(m))+'</h2>'+['income','fixed','variable'].map(g=>{let cats=db.cats.filter(c=>c.g===g&&rows.some(r=>r.cat===c.id));return cats.length?'<h3>'+esc(groups[g])+'</h3>'+cats.map(c=>'<div class="category-list-heading"><strong>'+esc(c.name)+'</strong><strong>'+money(rows.filter(r=>r.cat===c.id).reduce((sum,r)=>sum+r.v,0))+'</strong></div>'+rows.filter(r=>r.cat===c.id).slice().reverse().map(r=>'<div class="category-detail-row"><span>'+esc(r.desc)+'</span><strong>'+money(r.v)+'</strong>'+categoryItemActions(r,locked)+'</div>').join('')).join(''):''}).join('')+'</div>'}
+function deleteCategoryEntry(id){
+ let r=categoryRows().find(z=>z.id===id);if(!r)return;
+ let d=$('modal'),reopen=d.open&&!!d.querySelector('.category-details');
+ function remove(scope){
+  let ok=update(()=>{
+   let live=categoryRows().find(z=>z.id===id);if(!live)throw Error('Lançamento não encontrado.');
+   let rows=categorySeriesTargets(live,scope),ids=new Set(rows.map(z=>z.id));
+   for(const z of rows)guardCategoryEntry(z);
+   db.categoryEntries=db.categoryEntries.filter(z=>!ids.has(z.id));
+  },'Lançamento(s) excluído(s).');
+  return ok;
+ }
+ if(!r.seriesId){if(!confirm('Excluir este lançamento por categoria?'))return;if(remove('one')&&reopen)categoryDetails(r.cat,r.m);return}
+ if(d.open)d.close();
+ modal('Excluir lançamento recorrente','<p>'+esc(r.desc)+' · '+esc(monthLabel(r.m))+'</p>'+categorySeriesScope()+'<p class="muted">Somente os lançamentos desta série serão afetados.</p>',f=>{if(!confirm('Confirma a exclusão dos lançamentos selecionados?'))return false;let ok=remove(String(f.get('scope')||'one'));if(ok&&reopen)setTimeout(()=>categoryDetails(r.cat,r.m),0);return ok},'Excluir');
+}
+function categoryEntriesPanel(m){let rows=categoryRows(m);if(!rows.length)return '';let locked=!categoryCanEdit(m);return '<div class="panel category-entries-panel"><h2>Lançamentos por categoria · '+esc(monthLabel(m))+'</h2>'+['income','fixed','variable'].map(g=>{let cats=db.cats.filter(c=>c.g===g&&rows.some(r=>r.cat===c.id));return cats.length?'<h3>'+esc(groups[g])+'</h3>'+cats.map(c=>'<div class="category-list-heading"><strong>'+esc(c.name)+'</strong><strong>'+money(rows.filter(r=>r.cat===c.id).reduce((sum,r)=>sum+r.v,0))+'</strong></div>'+rows.filter(r=>r.cat===c.id).slice().reverse().map(r=>'<div class="category-detail-row"><span>'+esc(r.desc)+(r.seriesId?'<small>Recorrente</small>':'')+'</span><strong>'+money(r.v)+'</strong>'+categoryItemActions(r,locked)+'</div>').join('')).join(''):''}).join('')+'</div>'}
 
 function legacyClosed(m){return !!((db.closed[m]||db.archivedClosed?.[m])&&db.lindaHistoric?.[m])}
 function receipts(m){if(Object.hasOwn(db.receiptLedger||{},m))return db.receiptLedger[m];let x=rawCell(db.lindaId,m),old=db.sharedReceipts?.[m]||0,dated=x.done&&x.date&&x.v>0?x.v:0,list=[];if(dated)list.push({id:'legacy-paid',v:dated,date:x.date});if(old>dated)list.push({id:'legacy-unconfirmed',v:old-dated,date:''});return list}
