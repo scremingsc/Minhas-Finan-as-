@@ -1,5 +1,5 @@
 'use strict';
-const APP_VERSION='2.4.49';
+const APP_VERSION='2.4.50';
 const $=id=>document.getElementById(id), esc=x=>String(x??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])), money=x=>new Intl.NumberFormat('pt-BR',{style:'currency',currency:'BRL'}).format(x/100), fmt=x=>x?(x/100).toFixed(2).replace('.',','):'', cents=x=>{let s=String(x??'').replace(/R\$\s*/g,'').trim();if(!s)return 0;if(s.includes(','))s=s.replace(/\./g,'').replace(',','.');let n=Number(s);if(!Number.isFinite(n)||Math.abs(n)>1e10)throw Error('Valor inválido.');return Math.round(n*100)}, uid=()=>globalThis.crypto?.randomUUID?.()||Math.random().toString(36).slice(2)+Date.now(), now=()=>{let d=new Date();return new Date(d-d.getTimezoneOffset()*60000).toISOString().slice(0,10)}, current=now().slice(0,7), months=['Jan','Fev','Mar','Abr','Mai','Jun','Jul','Ago','Set','Out','Nov','Dez'], groups={income:'Receitas',invest:'Investimentos',fixed:'Despesas fixas',variable:'Despesas variáveis'}, sign=g=>g==='income'?1:-1, ym=(y,m)=>`${y}-${String(m+1).padStart(2,'0')}`, shift=(m,n)=>{let [y,k]=m.split('-').map(Number),i=y*12+k-1+n;return ym(Math.floor(i/12),i%12)}, monthLabel=m=>`${months[Number(m.slice(5))-1]}/${m.slice(0,4)}`, key='financas-v2', fresh=()=>({version:2,start:current,initial:0,cats:[['income','Salário'],['income','Outras receitas'],['invest','Aportes'],['fixed','Moradia'],['fixed','Internet'],['variable','Energia'],['variable','Água'],['variable','Outras despesas']].map(([g,name])=>({id:uid(),g,name})),cards:['C6','Inter','XP'].map(name=>({id:uid(),name})),cells:{},purchases:[],payments:{},closed:{},assets:[],sharedReceipts:{},sharedAdjustments:{},sharedManualExpenses:{}});
 const extraIncome=['Resgate','Comissão','Streaming','Mãe','Gaby','Linda ❤️','IRPF'];
 function migrateIncome21(obj){if(obj.income21===true)return false;const normalize=s=>String(s).normalize('NFC').trim().toLocaleLowerCase('pt-BR').replace(/[\uFE0E\uFE0F]/g,'');for(const name of extraIncome){if(!obj.cats.some(c=>c.g==='income'&&normalize(c.name)===normalize(name))){let i=obj.cats.map(c=>c.g).lastIndexOf('income');obj.cats.splice(i+1,0,{id:uid(),g:'income',name})}}obj.income21=true;return true;}
@@ -905,11 +905,12 @@ function simCalculate(p){
  let n=p.period*(p.unit==='years'?12:1),base=p.kind==='99pay'?365:252;
  if(!['cdi','99pay'].includes(p.kind)||!['months','years'].includes(p.unit)||!Number.isInteger(n)||n<1||n>600||!simValidDate(p.start)||Number(p.start.slice(0,4))<1900||Number(p.start.slice(0,4))>2200)throw Error('Informe um prazo de 1 a 600 meses e uma data válida.');
  if(![p.initial,p.contribution,p.withdrawal].every(v=>Number.isSafeInteger(v)&&v>=0&&v<=1e12)||![p.di,p.percent,p.tax].every(Number.isFinite)||p.di<0||p.di>100||p.percent<0||p.percent>1000||p.tax<0||p.tax>100)throw Error('Verifique os valores e percentuais informados.');
- let top=simRate(p.di,p.percent,base).daily,extra=simRate(p.di,80,base).daily,balance=p.initial,gain=0,contributions=0,withdrawn=0,unmet=0,rows=[],date=p.start,limit=500000;
+ let top=simRate(p.di,p.percent,base).daily,extra=simRate(p.di,80,base).daily,balance=p.initial,gain=0,firstDayGain=0,contributions=0,withdrawn=0,unmet=0,rows=[],date=p.start,limit=500000;
  for(let i=1;i<=n;i++){
   let next=simNextDate(p.start,i),days=base===365?simDays(date,next):21,interest=0;
   for(let d=0;d<days;d++){
    let inc=p.kind==='99pay'?Math.min(balance,limit)*top+Math.max(0,balance-limit)*extra:balance*top;
+   if(i===1&&d===0)firstDayGain=inc;
    balance+=inc;interest+=inc;
    if(!Number.isFinite(balance)||balance>Number.MAX_SAFE_INTEGER/2)throw Error('Resultado muito elevado para simular com precisão. Reduza o prazo ou a taxa.');
   }
@@ -918,21 +919,29 @@ function simCalculate(p){
   rows.push({i,date:next,days,interest,balance,contribution:p.contribution,withdrawn:removal,unmet:p.withdrawal-removal});date=next
  }
  let tax=p.kind==='99pay'?0:Math.max(0,gain)*p.tax/100;
- return {rows,balance,gain,tax,contributions,withdrawn,unmet,invested:p.initial+contributions,base}
+ return {rows,balance,gain,tax,firstDayGain,firstMonthGain:rows[0].interest,contributions,withdrawn,unmet,invested:p.initial+contributions,base}
 }
 function simFormValues(form){
  let e=form.elements,number=k=>e[k].value.trim()===''?NaN:Number(e[k].value.replace(',','.'));
  return {kind:e.simKind.value,initial:cents(e.simInitial.value),contribution:cents(e.simContribution.value),withdrawal:cents(e.simWithdrawal.value),percent:number('simPercent'),di:e.simRateMode.value==='auto'?simReference.rate:number('simDI'),rateMode:e.simRateMode.value,refDate:e.simRateMode.value==='auto'?simReference.date:(simState.refDate||''),period:number('simPeriod'),unit:e.simUnit.value,start:e.simStart.value,tax:e.simKind.value==='99pay'?0:number('simTax')}
 }
 function simPercent(v,digits=2){return (v*100).toLocaleString('pt-BR',{minimumFractionDigits:digits,maximumFractionDigits:digits})+'%'}
+function simNetFactor(p){return p.kind==='99pay'?1:1-p.tax/100}
+function simRateValue(v,n,factor){
+ return '<strong class="pos">'+simPercent(v*factor,n)+'</strong><small class="entry-note">Bruta: '+simPercent(v,n)+'</small>'
+}
 function simRatesTable(p){
- let a=simRate(p.di,p.percent,252),b=simRate(p.di,p.percent,365),c=simRate(p.di,80,365);
+ let a=simRate(p.di,p.percent,252),b=simRate(p.di,p.percent,365),c=simRate(p.di,80,365),factor=simNetFactor(p);
  let rateRows=[['Diária','daily',6],['Mensal equivalente','month',4],['Anual','annual',4]];
- return '<div class="list"><table><thead><tr><th>Taxa</th><th>252 dias</th><th>365 dias</th></tr></thead><tbody>'+rateRows.map(([label,k,n])=>'<tr><td>'+label+'</td><td>'+simPercent(a[k],n)+'</td><td>'+simPercent(b[k],n)+'</td></tr>').join('')+'</tbody></table></div>'+(p.kind==='99pay'?'<div class="line"><span>Excedente a R$ 5.000 · 80% do CDI</span><strong>'+simPercent(c.annual,4)+' a.a.</strong></div><div class="line"><span>Taxa mensal equivalente do excedente</span><strong>'+simPercent(c.month,4)+'</strong></div>':'')
+ return '<div class="list"><table><thead><tr><th>Taxa líquida</th><th>252 dias</th><th>365 dias</th></tr></thead><tbody>'+rateRows.map(([label,k,n])=>'<tr><td>'+label+'</td><td>'+simRateValue(a[k],n,factor)+'</td><td>'+simRateValue(b[k],n,factor)+'</td></tr>').join('')+'</tbody></table></div>'+
+ (p.kind==='99pay'?'<h3>Excedente a R$ 5.000 · 80% do CDI</h3><div class="list"><table><thead><tr><th>Taxa</th><th>365 dias</th></tr></thead><tbody>'+rateRows.map(([label,k,n])=>'<tr><td>'+label+'</td><td>'+simRateValue(c[k],n,1)+'</td></tr>').join('')+'</tbody></table></div>':'')
+}
+function simPeriodGain(label,v,factor){
+ return '<div class="line"><span>'+label+'</span><span><strong class="pos">'+money(Math.round(v*factor))+'</strong>'+(factor!==1?'<small class="entry-note">Bruto: '+money(Math.round(v))+'</small>':'')+'</span></div>'
 }
 function simResults(p){
- let r=simCalculate(p);
- return '<div class="panel"><h2>Taxas de rentabilidade</h2>'+simRatesTable(p)+'<p class="muted">Mensal equivalente: 21 dias úteis ou 365/12 dias corridos. A projeção usa '+(p.kind==='99pay'?'os dias corridos de cada período e duas faixas de saldo.':'21 dias úteis por mês.')+'</p></div><div class="panel"><h2>Resultado da simulação</h2><div class="tiles">'+tile('Saldo final bruto',Math.round(r.balance))+tile('Total aportado',r.invested)+tile('Rendimento bruto',Math.round(r.gain))+'</div><div class="line">Total resgatado<strong>'+money(Math.round(r.withdrawn))+'</strong></div><div class="line">IR estimado<strong>'+money(Math.round(r.tax))+'</strong></div><div class="line">Rendimento líquido estimado<strong>'+money(Math.round(r.gain-r.tax))+'</strong></div>'+(r.unmet>.005?'<p class="danger">Resgates sem saldo suficiente: '+money(Math.round(r.unmet))+'. O saldo foi limitado a zero.</p>':'')+'<p class="muted">Aportes e resgates no fim de cada período. Rentabilidade constante, sem garantia de rendimento futuro. IR simulado sobre o ganho total, sem dedução ao longo dos meses.</p></div><details class="panel annual-totals" open><summary>Evolução mensal</summary><div class="list"><table><thead><tr><th>Período</th><th>Rendimento</th><th>Resgate</th><th>Saldo</th></tr></thead><tbody>'+r.rows.map(x=>'<tr><th scope="row">'+esc(monthLabel(x.date.slice(0,7)))+' · '+x.i+'</th><td>'+money(Math.round(x.interest))+'</td><td>'+money(Math.round(x.withdrawn))+'</td><td>'+money(Math.round(x.balance))+'</td></tr>').join('')+'</tbody></table></div></details>'
+ let r=simCalculate(p),factor=simNetFactor(p);
+ return '<div class="panel"><h2>Resultado da simulação</h2><div class="tiles">'+tile('Saldo final bruto',Math.round(r.balance))+tile('Total aportado',r.invested)+tile('Rendimento bruto',Math.round(r.gain))+'</div>'+simPeriodGain('Rendimento diário estimado (líquido)',r.firstDayGain,factor)+simPeriodGain('Rendimento mensal estimado (líquido)',r.firstMonthGain,factor)+'<p class="muted">Estimativas do primeiro '+(p.kind==='99pay'?'dia corrido':'dia útil')+' e do primeiro mês, sobre o saldo inicial, antes dos aportes e resgates mensais.</p><div class="line">Total resgatado<strong>'+money(Math.round(r.withdrawn))+'</strong></div><div class="line">IR estimado<strong>'+money(Math.round(r.tax))+'</strong></div><div class="line">Rendimento líquido estimado<strong>'+money(Math.round(r.gain-r.tax))+'</strong></div>'+(r.unmet>.005?'<p class="danger">Resgates sem saldo suficiente: '+money(Math.round(r.unmet))+'. O saldo foi limitado a zero.</p>':'')+'<p class="muted">Aportes e resgates no fim de cada período. Rentabilidade constante, sem garantia de rendimento futuro. IR simulado sobre o ganho total, sem dedução ao longo dos meses.</p></div><div class="panel"><h2>Taxas de rentabilidade</h2>'+simRatesTable(p)+'<p class="muted">IR estimado: '+(p.kind==='99pay'?'0% nesta simulação':p.tax.toLocaleString('pt-BR')+'% sobre os rendimentos')+'. Taxa líquida de cada período após o desconto estimado, sem cobrança diária de IR. Mensal equivalente: 21 dias úteis ou 365/12 dias corridos. A projeção usa '+(p.kind==='99pay'?'os dias corridos de cada período e duas faixas de saldo.':'21 dias úteis por mês.')+'</p></div><details class="panel annual-totals" open><summary>Evolução mensal</summary><div class="list"><table><thead><tr><th>Período</th><th>Rendimento</th><th>Resgate</th><th>Saldo</th></tr></thead><tbody>'+r.rows.map(x=>'<tr><th scope="row">'+esc(monthLabel(x.date.slice(0,7)))+' · '+x.i+'</th><td>'+money(Math.round(x.interest))+'</td><td>'+money(Math.round(x.withdrawn))+'</td><td>'+money(Math.round(x.balance))+'</td></tr>').join('')+'</tbody></table></div></details>'
 }
 function simRefText(){return 'Referência: '+simReference.rate.toLocaleString('pt-BR',{minimumFractionDigits:2,maximumFractionDigits:4})+'% a.a. · '+simReference.date.split('-').reverse().join('/')+' · '+(simReference.source==='BCB'?'Banco Central (SGS 4389)':'B3')+(simRateStatus?' · '+simRateStatus:'')}
 function simView(){
