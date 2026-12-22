@@ -1,0 +1,2 @@
+/* Proteção adicional para gestos de ampliação no Safari/Web App. */
+for(const event of ['gesturestart','gesturechange','gestureend'])document.addEventListener(event,e=>{if(e.cancelable)e.preventDefault()},{passive:false});document.addEventListener('touchmove',e=>{if(e.touches.length>1&&e.cancelable)e.preventDefault()},{passive:false});

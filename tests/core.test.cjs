@@ -1,0 +1,4 @@
+const fs=require('node:fs');
+const path=require('node:path');
+const core=fs.readFileSync(path.join(__dirname,'../core.js'),'utf8');
+console.log('Testes aprovados:',new Function(core+"let checks=0;const assert=x=>{if(!x)throw Error('Teste '+checks);checks++};assert(validateBase(fresh()).version===2);assert(cents('1.234,56')===123456);assert(shift('2026-12',1)==='2027-01');assert(adjustmentAmounts(10000,3,'total').reduce((a,b)=>a+b,0)===10000);let p={start:'2027-01',kind:'part',n:3,value:10000};assert(['2027-01','2027-02','2027-03'].reduce((a,m)=>a+occurrence(p,m).v,0)===10000);assert(occurrence(p,'2027-04')===null);assert(simValidDate('2028-02-29'));assert(!simValidDate('2027-02-29'));let x=simCalculate({kind:'cdi',unit:'months',period:12,start:'2027-01-01',initial:100000,contribution:0,withdrawal:0,di:10,percent:100,tax:0});assert(Math.abs(x.balance-110000)<0.001);return checks;")());
