@@ -62,3 +62,16 @@ html,body{touch-action:pan-x pan-y}button,input,select,textarea,summary{touch-ac
 @media print{.print-report .print-pdf-group{break-after:avoid}.print-report .print-pdf-group th{font-size:15pt;background:#e7f3ef!important;color:#164e45!important;padding:5pt 6pt;print-color-adjust:exact;-webkit-print-color-adjust:exact}.print-report .print-pdf-imported th{background:#e8eef8!important;color:#304f78!important}.print-report .print-pdf-abatement th{background:#fce8e8!important;color:#b8292e!important}}
 
 @media print{.print-report .print-summary-total,.print-report .print-summary-abatements{font-size:19pt;min-height:56pt}.print-report .print-summary-total b,.print-report .print-summary-abatements b{font-size:21pt}.print-report .print-pdf-subtotal{break-before:avoid;break-after:auto}}
+
+/* Lançamentos: priorize a descrição no celular, sem perder cartão ou parcela. */
+.entry-mobile-meta{display:none}
+.entry-description-text{display:block;line-height:1.35;word-break:normal;overflow-wrap:anywhere}
+@media(max-width:650px){
+ .entry-expenses-table .entry-card-col,.entry-expenses-table .entry-part-col,.entry-expenses-table .entry-import-note{display:none}
+ .entry-expenses-table .entry-mobile-meta{display:block;font-size:11px;line-height:1.4;color:var(--muted);margin-top:4px;white-space:normal}
+ .entry-expenses-table td.entry-description{width:100%;min-width:0;padding:11px 5px 11px 0}
+ .entry-expenses-table th:nth-child(2){padding-left:0}
+ .entry-expenses-table td.entry-value,.entry-expenses-table th:nth-child(4){white-space:nowrap;padding-left:8px;padding-right:4px;text-align:right}
+ .entry-expenses-table .row-action-cell{padding:0 0 0 3px}
+ .entry-expenses-table .row-menu-trigger{width:30px;min-height:44px}
+}
