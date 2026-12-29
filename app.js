@@ -1,5 +1,5 @@
 'use strict';
-const APP_VERSION='2.5.10';
+const APP_VERSION='2.5.11';
 const extraIncome=['Resgate','Comissão','Streaming','Mãe','Gaby','Linda ❤️','IRPF'];
 function migrateIncome21(obj){if(obj.income21===true)return false;const normalize=s=>String(s).normalize('NFC').trim().toLocaleLowerCase('pt-BR').replace(/[\uFE0E\uFE0F]/g,'');for(const name of extraIncome){if(!obj.cats.some(c=>c.g==='income'&&normalize(c.name)===normalize(name))){let i=obj.cats.map(c=>c.g).lastIndexOf('income');obj.cats.splice(i+1,0,{id:uid(),g:'income',name})}}obj.income21=true;return true;}
 const extraExpenses22=[['fixed','Aluguel'],['fixed','Condomínio'],['variable','Energia'],['fixed','Vivo'],['fixed','TV'],['variable','Mercado'],['fixed','IPVA'],['fixed','Clube'],['variable','Barbeiro'],['variable','Café Seção'],['variable','Farmácia'],['variable','Carro'],['variable','Hospital'],['variable','Viagem'],['variable','Outros']];
@@ -216,7 +216,7 @@ function syncPurchaseFields(form){
  }
  let typeFields=form.querySelector('[data-purchase-type]');
  if(typeFields){let kind=form.elements.kind.value,enabled=!series||whole;for(let group of typeFields.querySelectorAll('[data-kind]')){let active=enabled&&group.dataset.kind===kind;group.hidden=!active;for(let control of group.querySelectorAll('input,select'))control.disabled=!active}form.elements.n.required=enabled&&kind==='part';if(series){let label=form.elements.seriesValue.closest('label'),caption=kind==='rec'?'Valor mensal (R$)':kind==='part'?(form.elements.valueMode.value==='unit'?'Valor de cada parcela (R$)':'Valor total das parcelas cadastradas (R$)'):'Valor total da compra (R$)';if(label?.firstChild)label.firstChild.nodeValue=caption}}
- let a=form.querySelector('[data-allocation]');if(!a)return;let dest=form.elements.destination.value,card=form.elements.card?.value||a.dataset.card;a.querySelector('[data-rate]').hidden=dest!=='shared';a.querySelector('[data-wife-card]').hidden=!isC6(card);if(!isC6(card))form.elements.wifeCard.checked=false
+ let location=form.querySelector('[data-edit-location]');if(location){location.hidden=shares;for(let control of location.querySelectorAll('input,select'))control.disabled=shares}let a=form.querySelector('[data-allocation]');if(!a)return;let dest=form.elements.destination.value,card=shares?a.dataset.card:(form.elements.card?.value||a.dataset.card);a.querySelector('[data-rate]').hidden=dest!=='shared';a.querySelector('[data-wife-card]').hidden=!isC6(card);if(!isC6(card))form.elements.wifeCard.checked=false
 }
 function purchaseAllocation(f,card){let dest=f.get('destination')||'own',person=thirdName(dest)?dest:'',share=dest==='shared'?readShare(f,true):0;if(!['own','shared','mae','gaby'].includes(dest))throw Error('Destinatário inválido.');if(dest==='shared'&&!share)throw Error('Informe um rateio positivo.');return {third:person,thirdLegacy:false,share,wifeCard:isC6(card)&&f.has('wifeCard')}}
 function thirdReceipts(person,m){return db.thirdReceipts?.[person+'|'+m]||[]}
@@ -443,12 +443,43 @@ function editedPurchaseShape(p,kind,totalInput,endInput){
  return {kind,n,firstPart,totalParts,end}
 }
 function purchaseScheduleContains(p,m){if(m<p.start||p.end&&m>p.end)return false;return p.kind==='rec'||m<=shift(p.start,p.n-1)}
-function wholePurchaseEdit(p,f,desc,allocation){
+function purchaseMonthDelta(from,to){let [a,b]=from.split('-').map(Number),[c,d]=to.split('-').map(Number);return (c-a)*12+d-b}
+function purchaseLocation(f,p,m,scope){
+ let card=scope==='shares'?p.card:String(f.get('card')??p.card),ref=scope==='shares'?m:String(f.get('invoiceMonth')??m);
+ if(!db.cards.some(c=>c.id===card)||!/^\d{4}-(0[1-9]|1[0-2])$/.test(ref))throw Error('Selecione um cartão e um mês de fatura válidos.');
+ guard(ref);return {card,ref,delta:purchaseMonthDelta(m,ref),changed:card!==p.card||ref!==m}
+}
+function shiftedPurchaseMonth(m,delta){if(!m)return '';let ref=shift(m,delta);if(!/^\d{4}-(0[1-9]|1[0-2])$/.test(ref))throw Error('Mês fora do intervalo permitido.');return ref}
+function shiftPurchaseSchedule(p,location){
+ let {delta,card}=location;
+ return {...p,card,wifeCard:isC6(card)&&!!p.wifeCard,start:shiftedPurchaseMonth(p.start,delta),end:shiftedPurchaseMonth(p.end,delta),over:Object.fromEntries(Object.entries(p.over||{}).map(([m,o])=>[shiftedPurchaseMonth(m,delta),{...o,...(!isC6(card)&&o?.wifeCard?{wifeCard:false}:{})}]))}
+}
+function guardReservedRelocation(p,location,scope){
+ let r=linkedReserve(p.id);if(!r||!location.changed)return;
+ if(scope!=='all')throw Error('Esta compra possui investimento vinculado. Selecione Toda a compra para alterar o cartão ou a fatura sem separar a reserva.');
+ if(location.delta&&((r.withdrawals||[]).length||shiftedPurchaseMonth(p.start,location.delta)<r.month))throw Error('Não é possível deslocar a compra para outro mês com resgates registrados ou antes do aporte. Gerencie a reserva em Investimentos.');
+}
+function moveSinglePurchase(p,o,m,location,v,desc,allocation){
+ let part=p.kind==='part'?Number(o.part.split('/')[0]):1,base=legacyForDestination(allocation,o);
+ let next={...p,card:location.card,start:location.ref,end:p.kind==='rec'?location.ref:'',kind:p.kind,n:1,firstPart:part,totalParts:p.kind==='part'?p.totalParts||p.n:1,value:v,desc,purchaseDate:o.purchaseDate,over:{},...base};
+ guard(location.ref);assertUnpaid(p.card,m);assertUnpaid(location.card,location.ref);
+ if(p.kind!=='rec'&&p.n===1){Object.assign(p,next);return}
+ // Split only the selected occurrence; original installment distribution stays intact.
+ p.over={...p.over,[m]:{skip:true}};next.id=uid();db.purchases.push(next)
+}
+function samePurchaseAllocation(allocation,o,card){
+ return allocation.third===(o.third||'')&&JSON.stringify(allocation.share)===JSON.stringify(o.share||0)&&allocation.wifeCard===(isC6(card)&&!!o.wifeCard)
+}
+function wholePurchaseEdit(p,f,desc,allocation,location={card:p.card,delta:0,ref:p.start,changed:false},selected=occurrence(p,p.start)){
  let shape=editedPurchaseShape(p,f.get('kind'),f.get('n'),f.get('end'));
  let v=cents(f.get('seriesValue')),value=shape.kind==='part'&&f.get('valueMode')==='unit'?v*shape.n:v;
  if(v<=0||!Number.isSafeInteger(value)||value<shape.n)throw Error('Informe um valor positivo e suficiente para as parcelas.');
  let base=legacyForDestination(allocation,p),next={...p,...shape,value,desc,...base,over:{}};
  let sameSchedule=next.kind===p.kind&&next.n===p.n&&next.firstPart===(p.firstPart||1)&&next.totalParts===(p.totalParts||p.n)&&(next.end||'')===(p.end||'');
+ // A location-only change must not silently overwrite previously customized installments.
+ if(location.changed&&sameSchedule&&value===p.value&&selected&&desc===selected.desc&&samePurchaseAllocation(allocation,selected,location.card)){
+  let relocated=shiftPurchaseSchedule(p,location);guardSeries(p,p.start);guardSeries(relocated,relocated.start);Object.assign(p,relocated);return
+ }
  // Keep deliberately skipped installments for the same purchase type. Preserve amount overrides
  // if neither the base amount nor schedule changed, and keep dates and historic receipt linkage.
  for(let [m,o] of Object.entries(p.over||{})){
@@ -461,16 +492,16 @@ function wholePurchaseEdit(p,f,desc,allocation){
   if(legacy!==base.thirdLegacy)kept.thirdLegacy=legacy;
   if(Object.keys(kept).length)next.over[m]=kept;
  }
- guardSeries(p,p.start);guardSeries(next,next.start);
- Object.assign(p,next)
+ guardSeries(p,p.start);let relocated=shiftPurchaseSchedule(next,location);guardSeries(relocated,relocated.start);
+ Object.assign(p,relocated)
 }
 function editPurchase(id,m){
  let p=db.purchases.find(p=>p.id===id),o=p&&occurrence(p,m);if(!o)return;
  let scopes=p.kind==='rec'?[['one','Somente esta fatura'],['future','Esta e as futuras'],['all','Toda a compra']]:[['one','Somente esta parcela'],['shares','Somente destinatário/rateio da compra inteira'],['all','Toda a compra']];
  let isolated=p.kind==='part'&&p.n<(p.totalParts||p.n)-(p.firstPart||1)+1;
- let info='<p class="muted">Primeira fatura registrada: <strong>'+monthLabel(p.start)+'</strong>. O valor informado considera as parcelas cadastradas. Alterações de valor ou do tipo podem recalcular as parcelas. Faturas pagas são protegidas.</p>';
+ let info='<p class="muted">Primeira fatura registrada: <strong>'+monthLabel(p.start)+'</strong>. O valor informado considera as parcelas cadastradas. Alterações de valor ou do tipo podem recalcular as parcelas. Alterar o mês desloca toda a série e sua última fatura. Faturas pagas são protegidas.</p>';
  if(isolated)info+='<p class="muted">Este registro contém apenas parte da compra original. Outros registros importados separadamente não serão alterados. Verifique se há lançamentos já cadastrados antes de ampliar o número de parcelas.</p>';
- let body=sel('Aplicar alteração','scope',scopes,'one')+
+ let body=sel('Aplicar alteração','scope',scopes,'one')+'<div data-edit-location>'+sel('Cartão','card',db.cards.map(c=>[c.id,c.name]),o.card)+field('Mês da fatura','invoiceMonth',m,'month','required')+'</div>'+
  '<div data-edit-series hidden>'+sel('Tipo de compra','kind',[['one','Compra única'],['part','Parcelada'],['rec','Recorrente mensal']],p.kind)+
  '<div data-purchase-type><div data-kind="part" hidden>'+field('Número total de parcelas','n',p.kind==='part'?(p.totalParts||p.n):'','number','min="2" max="600" step="1" disabled')+sel('Valor informado','valueMode',[['total','Total das parcelas cadastradas'],['unit','Valor de cada parcela']],'total')+'</div>'+
  '<div data-kind="rec" hidden>'+field('Última fatura (deixe em branco para indeterminada)','end',p.kind==='rec'?(p.end||''):'','month','disabled')+'</div></div>'+
@@ -478,15 +509,15 @@ function editPurchase(id,m){
  '<div data-edit-single>'+field('Valor desta parcela/mensalidade (R$)','v',fmt(o.v),'text','required')+'</div>'+
  '<div data-edit-description>'+purchaseDescriptionField('desc',o.desc)+'</div>'+allocationFields(p.card,o.third,o.share,o.wifeCard);
  modal('Editar lançamento',body,f=>update(()=>{
-  let scope=f.get('scope'),allocation=purchaseAllocation(f,p.card),base=legacyForDestination(allocation,p);
-  if(!scopes.some(([k])=>k===scope))throw Error('Opção de alteração inválida.');
-  guard(m);
-  if(scope==='all'){let desc=String(f.get('desc')||'').trim();if(!desc)throw Error('Informe a descrição.');wholePurchaseEdit(p,f,desc,allocation);reconcilePurchaseReserve(p);createPurchaseReserve(p,f);return}
+  let scope=f.get('scope');if(!scopes.some(([k])=>k===scope))throw Error('Opção de alteração inválida.');
+  let location=purchaseLocation(f,p,m,scope),allocation=purchaseAllocation(f,location.card),base=legacyForDestination(allocation,p);guard(m);guardReservedRelocation(p,location,scope);
+  const follow=()=>{if(location.changed){filterMonth=location.ref;month=location.ref;year=Number(month.slice(0,4));if(filterCard)filterCard=location.card}};
+  if(scope==='all'){let desc=String(f.get('desc')||'').trim();if(!desc)throw Error('Informe a descrição.');wholePurchaseEdit(p,f,desc,allocation,location,o);reconcilePurchaseReserve(p);createPurchaseReserve(p,f);follow();return}
   p.over=p.over||{};
   if(scope==='shares'){if(o.v<=0)throw Error('Dados inválidos.');guard(p.start);for(let a of Object.values(p.over))if(a){let legacy=legacyForDestination(base,{third:a.third??p.third,thirdLegacy:a.thirdLegacy??p.thirdLegacy}).thirdLegacy;delete a.share;delete a.third;delete a.thirdLegacy;delete a.wifeCard;if(legacy!==base.thirdLegacy)a.thirdLegacy=legacy}Object.assign(p,base);return}
   let v=cents(f.get('v')),desc=String(f.get('desc')||'').trim();if(v<=0||!desc)throw Error('Dados inválidos.');
-  if(scope==='one'){if(v!==o.v||desc!==o.desc)assertUnpaid(p.card,m);p.over[m]={...p.over[m],v,desc,...legacyForDestination(allocation,o)};reconcilePurchaseReserve(p)}
-  else if(scope==='future'&&p.kind==='rec'){guardSeries(p,m);let kept=historicalLegacyOverrides(p,base,m);if(m===p.start){p.value=v;p.desc=desc;Object.assign(p,base);p.over=kept}else{let end=p.end;p.end=shift(m,-1);db.purchases.push({...p,id:uid(),start:m,end,value:v,desc,...base,over:kept})}}
+  if(scope==='one'){if(location.changed){moveSinglePurchase(p,o,m,location,v,desc,allocation);follow();return}if(v!==o.v||desc!==o.desc)assertUnpaid(p.card,m);p.over[m]={...p.over[m],v,desc,...legacyForDestination(allocation,o)};reconcilePurchaseReserve(p)}
+  else if(scope==='future'&&p.kind==='rec'){guardSeries(p,m);let locationOnly=location.changed&&v===o.v&&desc===o.desc&&samePurchaseAllocation(allocation,o,location.card),kept=locationOnly?Object.fromEntries(Object.entries(p.over||{}).filter(([ref])=>ref>=m)):historicalLegacyOverrides(p,base,m),next=shiftPurchaseSchedule(locationOnly?{...p,start:m,over:kept}:{...p,start:m,value:v,desc,...base,over:kept},location);guardSeries(next,next.start);if(m===p.start)Object.assign(p,next);else{p.end=shift(m,-1);db.purchases.push({...next,id:uid()})}follow()}
   else throw Error('Opção de alteração inválida.')
  }));
  let form=$('dialogForm'),mode=form.elements.valueMode,conversion=null;
