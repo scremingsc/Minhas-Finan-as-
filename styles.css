@@ -85,5 +85,5 @@ dialog .csv-review td label{min-width:0}
 
 
 /* Keep both group subtotals visible whether the entry section is open or closed. */
-.overview-box.entry-section[open]>summary .overview-summary-value{display:block}
+.overview-box.entry-section[open]>summary .overview-summary-value,.overview-box.shared-section[open]>summary .overview-summary-value{display:block}
 .entry-month-total h2{margin:0}
