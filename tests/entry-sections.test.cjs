@@ -15,15 +15,19 @@ function setup(){let ctx=vm.createContext({Date:FakeDate,Intl,TextEncoder,TextDe
  {id:'refund',card:c6,kind:'one',start:'2027-01',n:1,value:-1000,desc:'Estorno',importOrigin:'c6-linda-csv',wifeCard:true,share:10000,over:{}}
  ];filterMonth='2027-01';month=filterMonth`);
  const view=()=>E('entryView()'),section=(html,id)=>html.split('data-overview-box="'+id+'"')[1].split('</details>')[0];
- let html=view(),manual=section(html,'entries-manual'),csv=section(html,'entries-linda-csv');
- assert.ok(html.indexOf('entries-manual')<html.indexOf('entries-linda-csv'));
- assert.match(html,/Total do mês: R\$\s*170,00/);assert.match(manual,/R\$\s*150,00/);assert.match(csv,/R\$\s*20,00/);
- assert.match(manual,/data-entry-id="manual"/);assert.match(manual,/data-entry-id="inbox"/);assert.doesNotMatch(manual,/data-entry-id="csv"|data-entry-id="refund"/);
+ const c6Id=E('entryCardBoxId(c6)'),xpId=E('entryCardBoxId(xp)'),interId=E('entryCardBoxId(db.cards[1].id)');
+ let html=view(),manual=section(html,c6Id),xpSection=section(html,xpId),inter=section(html,interId),csv=section(html,'entries-linda-csv');
+ assert.ok(html.indexOf(c6Id)<html.indexOf(interId)&&html.indexOf(interId)<html.indexOf(xpId)&&html.indexOf(xpId)<html.indexOf('entries-linda-csv'));
+ assert.match(html,/Total do mês: R\$\s*170,00/);assert.match(manual,/R\$\s*100,00/);assert.match(xpSection,/R\$\s*50,00/);assert.match(inter,/R\$\s*0,00/);assert.match(csv,/R\$\s*20,00/);
+ assert.match(manual,/data-entry-id="manual"/);assert.match(xpSection,/data-entry-id="inbox"/);assert.doesNotMatch(manual,/data-entry-id="inbox"|data-entry-id="csv"|data-entry-id="refund"/);
  assert.match(csv,/data-entry-id="csv"/);assert.match(csv,/data-entry-id="refund"/);assert.doesNotMatch(csv,/data-entry-id="manual"|data-entry-id="inbox"/);
- assert.ok(manual.startsWith(' open'));assert.ok(!csv.startsWith(' open'));
- E(`rememberOverviewBox({dataset:{overviewBox:'entries-linda-csv'},open:true});rememberOverviewBox({dataset:{overviewBox:'entries-manual'},open:false})`);
- assert.ok(section(view(),'entries-linda-csv').startsWith(' open'));assert.ok(!section(view(),'entries-manual').startsWith(' open'));
- E("filterCard=c6");html=view();assert.match(html,/Total filtrado: R\$\s*120,00/);assert.doesNotMatch(section(html,'entries-manual'),/data-entry-id="inbox"/);
+ assert.ok(manual.startsWith(' open'));assert.ok(!xpSection.startsWith(' open'));assert.ok(!csv.startsWith(' open'));
+ E(`rememberOverviewBox({dataset:{overviewBox:'entries-linda-csv'},open:true});rememberOverviewBox({dataset:{overviewBox:entryCardBoxId(c6)},open:false})`);
+ assert.ok(section(view(),'entries-linda-csv').startsWith(' open'));assert.ok(!section(view(),c6Id).startsWith(' open'));
+ E("filterCard=c6");html=view();assert.match(html,/Total filtrado: R\$\s*120,00/);assert.doesNotMatch(section(html,c6Id),/data-entry-id="inbox"/);assert.ok(!html.includes(xpId));assert.ok(html.includes('entries-linda-csv'));
+ E("filterCard=xp");html=view();assert.match(html,/Total filtrado: R\$\s*50,00/);assert.ok(!html.includes('entries-linda-csv'));assert.ok(!html.includes(c6Id));
+ E(`db.cards.push({id:'new-card',name:'Novo'});resetEntryFilters();rememberOverviewBox({dataset:{overviewBox:'entries-card-new-card'},open:false})`);
+ assert.ok(!section(view(),'entries-card-new-card').startsWith(' open'));
  E(`resetEntryFilters();filterMonth='2027-02'`);html=view();assert.match(html,/Total do mês: R\$\s*30,00/);assert.match(section(html,'entries-linda-csv'),/data-entry-id="csv"/);
  E(`rememberOverviewBox({dataset:{overviewBox:'entries-linda-csv'},open:false});globalThis.fakeBox={open:false,dataset:{overviewBox:'entries-linda-csv'}};globalThis.fakeRow={dataset:{entryId:'csv'},closest:()=>fakeBox,classList:{add(){globalThis.highlighted=true}},scrollIntoView(){globalThis.scrolled=true}};$('view').querySelectorAll=()=>[fakeRow];openPurchaseSearchResult('csv','2027-02')`);
  assert.equal(E('fakeBox.open&&highlighted&&scrolled'),true);assert.equal(E("overviewCollapsed.has('entries-linda-csv')"),false);
@@ -31,5 +35,5 @@ function setup(){let ctx=vm.createContext({Date:FakeDate,Intl,TextEncoder,TextDe
  assert.equal(E("reserveBalances('2027-12').planned"),1497000);
  let reserve=E("reserveForecastTable('2027-02')");assert.match(reserve.split('</summary>')[0],/R\$\s*14\.970,00/);assert.match(reserve,/Dezembro<\/th><td[^>]*>R\$\s*14\.970,00/);
  assert.match(E("reserveForecastTable('2028-01')").split('</summary>')[0],/R\$\s*15\.170,00/);
- console.log('PASS: grupos manuais/CSV, estornos, subtotal, filtro, pesquisa abre caixa recolhida, previsão de dezembro do ano selecionado');
+ console.log('PASS: grupos por cartão/CSV, estornos, subtotal, filtro, pesquisa abre caixa recolhida, previsão de dezembro do ano selecionado');
 })()
