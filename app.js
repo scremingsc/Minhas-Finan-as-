@@ -1,5 +1,5 @@
 'use strict';
-const APP_VERSION='2.5.28';
+const APP_VERSION='2.5.29';
 // Presentation only: preserve the original installment identifier for matching and editing.
 function displayPart(part){return /^1\s*\/\s*1$/.test(String(part??'').trim())?'-':String(part??'')}
 const extraIncome=['Resgate','Comissão','Streaming','Mãe','Gaby','Linda ❤️','IRPF'];
@@ -373,18 +373,55 @@ function entries(m){return db.purchases.map(p=>occurrence(p,m)).filter(Boolean)}
 function automaticReceipt(kind,id){return kind==='cell'&&(id===db.lindaId||!!thirdPerson(id))}
 function receiptVisualState(id,m,x=cell(id,m)){if(thirdPerson(id))return {done:!!x.done,partial:!!x.partial};if(id!==db.lindaId)return null;let t=sharedTotals(m);if(!t.rows.length&&legacyClosed(m))return {done:!!x.done,partial:!!x.partial};let total=t.rows.length?t.wife:x.v,received=t.received;return {done:total>0&&received>=total,partial:total>0&&received>0&&received<total}}
 function reserveMovement(kind,id){return kind==='cell'&&(id===db.reserveId||id===db.redemptionId)}
-function movementMarked(kind,id,m,x){if(reserveMovement(kind,id)&&x.linkedReserveMovement)return !!x.done;if(reserveMovement(kind,id))return !!rawCell(id,m).done;if(automaticReceipt(kind,id))return receiptVisualState(id,m,x).done;let key=movementKey(kind,id,m);return Object.hasOwn(db.visualChecks||{},key)?db.visualChecks[key]===true:!!x.done}
-function movementCheck(kind,id,m,v,x,locked,label){if(!v)return '';let checked=movementMarked(kind,id,m,x),auto=automaticReceipt(kind,id),aggregate=reserveMovement(kind,id)&&x.linkedReserveMovement;return `<input type="checkbox" class="movement-check" ${auto?'data-auto-receipt aria-disabled="true" tabindex="-1"':''} data-movement="${kind}" data-id="${esc(id)}" data-m="${m}" data-checked="${checked?'1':'0'}" aria-label="${esc(label+' · '+monthLabel(m))}" ${checked?'checked':''} ${locked||aggregate?'disabled':''}${aggregate?' title="Confira e efetive as movimentações individualmente ao tocar no valor."':''}>`}
+function movementMarked(kind,id,m,x){if(kind==='cell'&&db.cats.some(c=>c.id===id&&c.g==='invest'))return !!x.done;if(reserveMovement(kind,id)&&x.linkedReserveMovement)return !!x.done;if(reserveMovement(kind,id))return !!rawCell(id,m).done;if(automaticReceipt(kind,id))return receiptVisualState(id,m,x).done;let key=movementKey(kind,id,m);return Object.hasOwn(db.visualChecks||{},key)?db.visualChecks[key]===true:!!x.done}
+function movementCheck(kind,id,m,v,x,locked,label){if(!v)return '';let checked=movementMarked(kind,id,m,x),auto=automaticReceipt(kind,id),aggregate=reserveMovement(kind,id)&&x.linkedReserveMovement;return `<input type="checkbox" class="movement-check" ${auto?'data-auto-receipt aria-disabled="true" tabindex="-1"':''} data-movement="${kind}" data-id="${esc(id)}" data-m="${m}" data-checked="${checked?'1':'0'}" aria-label="${esc(label+' · '+monthLabel(m))}" ${checked?'checked':''} ${locked?'disabled':''}${aggregate?' title="Marque para efetivar as movimentações do mês. Toque no valor para conferir os detalhes."':''}>`}
 function btnCell(c,m,partialUnderValue=false){let x=overviewCell(c.id,m),locked=m<db.start||db.closed[m],checked=movementMarked('cell',c.id,m,x),partial=x.linkedReserveMovement?x.partial:automaticReceipt('cell',c.id)&&receiptVisualState(c.id,m,x).partial;return `<span class="movement-value"><button class="cell ${x.v?(checked?'pos':partial?'pending':''):'muted'}" data-act="cell" data-id="${c.id}" data-m="${m}" ${m<db.start||locked&&!categoryEligible(c.id)?'disabled':''}>${x.v?money(x.v):'—'}${x.v&&x.share?'<span class="status">Dividida</span>':''}${partialUnderValue&&partial?'<small class="entry-note">Parcial</small>':''}</button>${movementCheck('cell',c.id,m,x.v,x,locked,(c.g==='income'?'Recebimento: ':'Pagamento: ')+c.name)}</span>`}
 function btnCard(c,m){let v=cardTotal(c.id,m),x=pay(c.id,m),locked=m<db.start||db.closed[m],checked=movementMarked('card',c.id,m,x);return `<span class="movement-value"><button class="cell ${v?(checked?'pos':''):'muted'}" data-act="pay" data-id="${c.id}" data-m="${m}" ${locked||!v?'disabled':''}>${v?money(v):'—'}</button>${movementCheck('card',c.id,m,v,x,locked,'Pagamento: '+c.name)}</span>`}
-function changeMovement(kind,id,m,checked){
- if(automaticReceipt(kind,id)||reserveMovement(kind,id)&&reserveLinkedRows(id,m).length)return false;
- if(m<db.start||db.closed[m])return false;
- if(kind==='card'){if(!db.cards.some(c=>c.id===id)||!cardTotal(id,m))return false}else if(kind==='cell'){if(!db.cats.some(c=>c.id===id)||!cell(id,m).v)return false}else return false;
- if(reserveMovement(kind,id)){
-  let x=rawCell(id,m);if(!!x.done===!!checked)return false;
-  return update(()=>{guard(m);if(x.done&&x.date)guard(x.date.slice(0,7));let date=checked?now():'';if(date)guard(date.slice(0,7));db.cells[id+'|'+m]={...x,done:!!checked,date};if(db.visualChecks)delete db.visualChecks[movementKey(kind,id,m)]},checked?(id===db.reserveId?'Aporte efetivado.':'Resgate efetivado.'):'Efetivação revertida.')
+// Uma gravação por toque. O valor consolidado nunca é copiado para a célula manual.
+function setInvestmentDone(id,m,checked){
+ let manual=rawCell(id,m),rows=reserveLinkedRows(id,m),deposit=id!==db.redemptionId;
+ let changeManual=manual.v!==0&&!!manual.done!==checked;
+ let pending=rows.filter(row=>!row.extra&&!!row.date!==checked);
+ if(!changeManual&&!pending.length){
+  if(!checked&&rows.some(row=>row.extra))alert('Para reverter um resgate livre, toque no valor e abra os detalhes do investimento.');
+  return false
  }
+ return update(()=>{
+  guard(m);
+  let date=checked?reservedDate(now()):'';
+  if(changeManual){
+   if(manual.date&&manual.done)guard(manual.date.slice(0,7));
+   db.cells[id+'|'+m]={...manual,done:checked,date}
+  }
+  for(let row of pending){
+   let r=purchaseReserves().find(item=>item.id===row.reserveId);
+   if(!r)throw Error('Investimento vinculado não encontrado.');
+   if(row.date)guard(row.date.slice(0,7));
+   if(deposit){
+    if(!checked&&(r.withdrawals?.length||r.yields?.length))throw Error('Reverta os resgates e rendimentos de '+reservedTitle(r)+' antes de desmarcar o aporte.');
+    r.date=date
+   }else if(checked){
+    if(!r.date)throw Error('Confirme primeiro o aporte de '+reservedTitle(r)+'. Nenhum resgate foi efetivado.');
+    r.withdrawals??=[];
+    if(r.withdrawals.some(x=>!x.extra&&x.ref===m))throw Error('Resgate já confirmado.');
+    r.withdrawals.push({id:uid(),ref:m,v:row.v,date,extra:false})
+   }else{
+    r.withdrawals=r.withdrawals.filter(x=>x.extra||x.ref!==m||x.id!==row.id)
+   }
+   validateReservedLedger(r)
+  }
+  if(db.visualChecks)delete db.visualChecks[movementKey('cell',id,m)]
+ },checked?(deposit?'Aportes efetivados.':'Resgates efetivados.'):'Efetivação revertida.')
+}
+function changeMovement(kind,id,m,checked){
+ if(automaticReceipt(kind,id))return false;
+ if(m<db.start||db.closed[m])return false;
+ if(kind==='card'){if(!db.cards.some(c=>c.id===id)||!cardTotal(id,m))return false}
+ else if(kind==='cell'){
+  let c=db.cats.find(c=>c.id===id);if(!c)return false;
+  if(reserveMovement(kind,id)||c.g==='invest')return setInvestmentDone(id,m,!!checked);
+  if(!cell(id,m).v)return false
+ }else return false;
  return update(()=>{db.visualChecks={...db.visualChecks,[movementKey(kind,id,m)]:!!checked}},checked?'Marcado. Controle visual.':'Desmarcado. Controle visual.')
 }
 function sumGroup(g,m){return activeCats().filter(c=>c.g===g).reduce((s,c)=>s+cell(c.id,m).v,0)+reservedGroupValue(g,m)}
@@ -815,7 +852,7 @@ function reserveMovementDetails(id,m){
  let deposit=id===db.reserveId,label=deposit?'Reserva':'Resgate',ordinary=deposit?'Aporte para a reserva financeira':'Resgate da reserva financeira',heading=deposit?'Aportes de compras reservadas':'Resgates de compras reservadas';
  let x=rawCell(id,m),linked=reserveLinkedRows(id,m),total=x.v+linked.reduce((sum,r)=>sum+r.v,0),locked=m<db.start||!!db.closed[m];
  let body='<div class="line"><span>'+ordinary+(x.v?'<small class="entry-note">'+(x.done?'Efetivado':'Previsto')+'</small>':'')+'</span><strong>'+money(x.v)+'</strong><button type="button" data-act="editManualCell" data-id="'+esc(id)+'" data-m="'+esc(m)+'" '+(locked?'disabled':'')+'>Editar</button></div><h3>'+heading+'</h3>'+
- linked.map(r=>'<div class="line"><span>'+esc(r.desc)+'<small class="entry-note">'+(r.part?'Parcela '+esc(r.part)+' · ':'')+(r.date?'Efetivado · '+esc(r.date.split('-').reverse().join('/')):'Previsto')+'</small></span><strong>'+money(r.v)+'</strong><button type="button" data-act="reserveMovementDetailsOpen" data-id="'+esc(r.reserveId)+'">Detalhar</button></div>').join('')+'<div class="line"><strong>Total</strong><strong>'+money(total)+'</strong></div><p class="muted">Edite ou confirme cada origem separadamente. O valor das compras reservadas não deve ser repetido na movimentação da reserva financeira.</p>';
+ linked.map(r=>'<div class="line"><span>'+esc(r.desc)+'<small class="entry-note">'+(r.part?'Parcela '+esc(r.part)+' · ':'')+(r.date?'Efetivado · '+esc(r.date.split('-').reverse().join('/')):'Previsto')+'</small></span><strong>'+money(r.v)+'</strong><button type="button" data-act="reserveMovementDetailsOpen" data-id="'+esc(r.reserveId)+'">Detalhar</button></div>').join('')+'<div class="line"><strong>Total</strong><strong>'+money(total)+'</strong></div><p class="muted">A caixa na Visão Geral confirma as movimentações previstas do mês. Resgates livres são gerenciados nos detalhes.</p>';
  modal(label+' · '+monthLabel(m),body,()=>true,'Fechar')
 }
 function reservedGroupValue(g,m){return g==='income'?reservedFlow(m,'resgate'):g==='invest'?reservedFlow(m,'aporte'):0}
