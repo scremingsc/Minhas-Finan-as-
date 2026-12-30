@@ -26,7 +26,10 @@ function setup(){let ctx=vm.createContext({Date:FakeDate,Intl,TextEncoder,TextDe
  ctx.raw=fixture;
  E(`csvImport();globalThis.fileBytes=new TextEncoder().encode(raw);globalThis.values={ref:'2027-01',file:{size:fileBytes.length,arrayBuffer:async()=>fileBytes.buffer}};globalThis.form={get:k=>values[k]??null,has:k=>Object.hasOwn(values,k)}`);
  await E('submit(form)');
- assert.match(E('modalTitle'),/Conferir fatura/);assert.match(E('modalBody'),/Possíveis divergências: 1/);
+ assert.match(E('modalTitle'),/Conferir fatura/);
+ assert.match(E('modalBody'),/class="list csv-review"/);
+ assert.match(E('modalBody'),/<tr class="csv-divergence"><td>Loja Divergente/);
+ assert.equal((E('modalBody').match(/<tr class="csv-divergence">/g)||[]).length,1);assert.match(E('modalBody'),/Possíveis divergências: 1/);
  assert.match(E('modalBody'),/Outros cartões ignorados: 1/);assert.match(E('modalBody'),/Sem identificação válida: 1/);
  assert.match(E('modalBody'),/Estornos: <strong>1/);
  assert.match(E('modalBody'),/Gran Royalle/);assert.doesNotMatch(E('modalBody'),/GRAN ROYALLE|OUTRO CARTAO|SEM FINAL|name="take0"|name="dest/);

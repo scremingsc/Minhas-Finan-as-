@@ -75,3 +75,11 @@ html,body{touch-action:pan-x pan-y}button,input,select,textarea,summary{touch-ac
  .entry-expenses-table .row-action-cell{padding:0 0 0 3px}
  .entry-expenses-table .row-menu-trigger{width:30px;min-height:44px}
 }
+
+/* Conferência do CSV: sinalização de possíveis divergências em toda a linha. */
+.csv-review tr.csv-divergence td{background:#ffe59a;color:#392800;border-bottom-color:#d3ab4b}
+.csv-review tr.csv-divergence td .entry-note,.csv-review tr.csv-divergence td label,.csv-review tr.csv-divergence td small{color:#533b00}
+.csv-review tr.csv-divergence td .pending{font-weight:700;color:#523900}
+.csv-review td:first-child{white-space:normal;overflow-wrap:anywhere}
+dialog .csv-review td label{min-width:0}
+
