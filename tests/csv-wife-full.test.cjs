@@ -52,7 +52,11 @@ function setup(){let ctx=vm.createContext({Date:FakeDate,Intl,TextEncoder,TextDe
  assert.equal(E("sharedPdfGroups(sharedTotals('2027-01')).find(g=>g.kind==='imported').subtotal"),9500);
  assert.equal(E("csvCompare(csvReadWifeRows(csvParse(raw),csvHeaderMap(csvParse(raw)[0]),'1397').rows,c6,'2027-01').filter(r=>r.status==='match').length"),4);
  assert.doesNotMatch(E('entryView()').split('Gran Royalle')[1].split('</td>')[0],/Dividida/);
+ assert.equal(E("sharedPdfGroups(sharedTotals('2027-01')).find(g=>g.kind==='imported').label"),'Compras Cartão C6 Linda ❤️');
  const pdf=E("buildSharedPdf(sharedTotals('2027-01'),'2027-01','Demonstrativo Mensal',c6WifeForecast('2027-01'))");
+ assert.ok(pdf.includes(Buffer.from('Compras Cartão C6 Linda','latin1').toString('hex').toUpperCase()));
+ assert.ok(pdf.includes('/ActualText <FEFF2764FE0F>'));assert.ok(pdf.includes('0.84 0.16 0.23 rg'));
+ if(process.env.PDF_TEST_OUTPUT)fs.writeFileSync(process.env.PDF_TEST_OUTPUT,pdf);
  const visible=(desc,color)=>pdf.split('\n').some(line=>line.includes(color+' rg')&&line.includes('<'+Buffer.from(desc,'latin1').toString('hex').toUpperCase()+'>'));
  assert.ok(visible('Estorno Loja','0.06 0.43 0.24'));assert.ok(visible('Abatimento Manual','0.72 0.16 0.18'));
  E('undoLastOperation()');assert.equal(E('JSON.stringify(db.purchases)'),E('before'));

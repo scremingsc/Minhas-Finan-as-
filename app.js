@@ -1,5 +1,5 @@
 'use strict';
-const APP_VERSION='2.5.17';
+const APP_VERSION='2.5.18';
 const extraIncome=['Resgate','Comissão','Streaming','Mãe','Gaby','Linda ❤️','IRPF'];
 function migrateIncome21(obj){if(obj.income21===true)return false;const normalize=s=>String(s).normalize('NFC').trim().toLocaleLowerCase('pt-BR').replace(/[\uFE0E\uFE0F]/g,'');for(const name of extraIncome){if(!obj.cats.some(c=>c.g==='income'&&normalize(c.name)===normalize(name))){let i=obj.cats.map(c=>c.g).lastIndexOf('income');obj.cats.splice(i+1,0,{id:uid(),g:'income',name})}}obj.income21=true;return true;}
 const extraExpenses22=[['fixed','Aluguel'],['fixed','Condomínio'],['variable','Energia'],['fixed','Vivo'],['fixed','TV'],['variable','Mercado'],['fixed','IPVA'],['fixed','Clube'],['variable','Barbeiro'],['variable','Café Seção'],['variable','Farmácia'],['variable','Carro'],['variable','Hospital'],['variable','Viagem'],['variable','Outros']];
@@ -812,7 +812,7 @@ function c6WifeForecast(ref){return [1,2].map(n=>{let m=shift(ref,n);return {m,v
 function fullMonthLabel(ref,separator=' de '){return fullMonths[Number(ref.slice(5))-1]+separator+ref.slice(0,4)}
 function monthlyPdfTitle(ref){return 'Demonstrativo Mensal - '+fullMonths[Number(ref.slice(5))-1]+'/'+ref.slice(2,4)}
 function sharedPdfGroups(t){
- let groups=[{label:'Lançamentos manuais e demais',rows:[],kind:'manual'},{label:'Compras importadas - C6 Linda',rows:[],kind:'imported'},{label:'Abatimentos',rows:[],kind:'abatement'}];
+ let groups=[{label:'Lançamentos manuais e demais',rows:[],kind:'manual'},{label:'Compras Cartão C6 Linda ❤️',rows:[],kind:'imported'},{label:'Abatimentos',rows:[],kind:'abatement'}];
  for(let r of t.rows)groups[r.source==='Abatimento'&&r.wife<0?2:r.importedLinda?1:0].rows.push(r);
  return groups.filter(g=>g.rows.length).map(g=>({...g,subtotal:g.rows.reduce((sum,r)=>sum+(r.wife||0),0)}))
 }
@@ -839,7 +839,16 @@ function buildSharedPdf(t,ref,title='Demonstrativo Mensal',forecast=[]){
  function groupHeader(g,continued=false){
   let fill=g.kind==='abatement'?'0.988 0.91 0.91':g.kind==='imported'?'0.91 0.94 0.98':'0.90 0.95 0.93',ink=g.kind==='abatement'?'0.72 0.16 0.18':g.kind==='imported'?'0.19 0.31 0.47':'0.086 0.306 0.271';
   let label=g.label+(continued?' (continuação)':''),limit=right-left-20,size=Math.min(bodySize,limit/Math.max(1,width(label,1)));
-  rect(left,y-6,right-left,22,fill);text(label,left+9,y, size,true,ink);y-=25
+  rect(left,y-6,right-left,22,fill);
+  if(g.kind==='imported'){
+   // Helvetica WinAnsi cannot render emoji. Draw the red heart as vector artwork
+   // at the exact Helvetica-Bold advance of 'Compras Cartão C6 Linda'.
+   const name='Compras Cartão C6 Linda',x=left+9,h=size*.85,hx=x+size*12.28+size*.25,hy=y-1;
+   text(name,x,y,size,true,ink);
+   ops.push('/Span << /ActualText <FEFF2764FE0F> >> BDC','q '+h.toFixed(3)+' 0 0 '+h.toFixed(3)+' '+hx.toFixed(3)+' '+hy.toFixed(3)+' cm','0.84 0.16 0.23 rg','0.5 0.04 m 0.39 0.17 0.02 0.39 0.02 0.66 c 0.02 0.97 0.34 1.04 0.5 0.79 c 0.66 1.04 0.98 0.97 0.98 0.66 c 0.98 0.39 0.61 0.17 0.5 0.04 c h f','Q','EMC');
+   if(continued)text('(continuação)',hx+h+size*.3,y,size,true,ink)
+  }else text(label,left+9,y,size,true,ink);
+  y-=25
  }
  function groupSubtotal(g){if(y<83){newPage();groupHeader(g,true)}let fill=g.kind==='abatement'?'0.988 0.91 0.91':g.kind==='imported'?'0.91 0.94 0.98':'0.90 0.95 0.93',ink=g.kind==='abatement'?'0.72 0.16 0.18':g.kind==='imported'?'0.19 0.31 0.47':'0.086 0.306 0.271';rect(left,y-6,right-left,22,fill);text('Subtotal',left+9,y,bodySize,true,ink);aligned(money(g.subtotal),valueX,y,bodySize,true,ink);y-=29}
  function drawRow(r,g=null){
