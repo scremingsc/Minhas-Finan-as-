@@ -83,3 +83,7 @@ html,body{touch-action:pan-x pan-y}button,input,select,textarea,summary{touch-ac
 .csv-review td:first-child{white-space:normal;overflow-wrap:anywhere}
 dialog .csv-review td label{min-width:0}
 
+
+/* Keep both group subtotals visible whether the entry section is open or closed. */
+.overview-box.entry-section[open]>summary .overview-summary-value{display:block}
+.entry-month-total h2{margin:0}
