@@ -1,0 +1,62 @@
+const vm=require('node:vm'),fs=require('node:fs'),assert=require('node:assert/strict'),crypto=require('node:crypto').webcrypto;
+const code=fs.readFileSync('core.js','utf8')+'\n'+fs.readFileSync('app.js','utf8').replace(/^render\(\);inboxTick\(\);.*$/m,'');
+let data=new Map(),alerts=[],nodes={},date='2027-01-10T12:00:00Z';
+const defaultEl=()=>({disabled:false,addEventListener(){},close(){},querySelectorAll(){return[]},classList:{toggle(){}}});
+const FakeDate=class extends Date{constructor(...a){super(...(a.length?a:[date]))}static now(){return Date.parse(date)}};
+function setup(){let ctx=vm.createContext({Date:FakeDate,Intl,TextEncoder,TextDecoder,Blob,crypto,console,setInterval(){},setTimeout(){},innerWidth:393,navigator:{onLine:true},localStorage:{getItem:k=>data.get(k)??null,setItem:(k,v)=>data.set(k,v),removeItem:k=>data.delete(k)},alert:x=>alerts.push(x),confirm:()=>true,document:{getElementById:k=>nodes[k]??=defaultEl(),body:defaultEl(),addEventListener(){},createElement:()=>({type:'month'})},window:{addEventListener(){}}});vm.runInContext(code,ctx);vm.runInContext('render=()=>{};resetEntryFilters=()=>{};modal=(title,body,fn)=>{globalThis.modalBody=body;globalThis.submit=fn};download=(blob,name)=>{globalThis.blob=blob;globalThis.filename=name}',ctx);return {ctx,E:s=>vm.runInContext(s,ctx)}}
+const {E}=setup();
+E(`Object.assign($('modal'),{open:false,querySelector:()=>null,close(){this.open=false},showModal(){this.open=true}});$('dialogForm').elements={};globalThis.cat=db.cats.find(c=>c.name==='Hospital').id;month='2027-01';update(()=>{db.start=month});`);
+const C=E('cat'),json=s=>JSON.parse(E('JSON.stringify('+s+')'));
+const open=(id='',cat=C,ref='2027-01')=>E('editCategoryEntry('+JSON.stringify(id)+','+JSON.stringify(cat)+','+JSON.stringify(ref)+')');
+const submit=obj=>{E('globalThis.values='+JSON.stringify(obj));return E('submit({get:k=>values[k]??null,has:k=>Object.hasOwn(values,k)})')};
+const form={cat:C,amount:'300,00',desc:'Tratamento',categoryShared:'on',shareType:'pct',share:'50',repeatCategory:'on',repeatMonths:'6',categoryReserve:'on',categoryReserveBasis:'own',categoryReserveBank:'99Pay',categoryReserveMonth:'2027-01'};
+open();assert.equal(submit(form),true,JSON.stringify(alerts));
+E('globalThis.r=purchaseReserves()[0];globalThis.series=r.categorySeries;globalThis.rid=r.id');
+assert.deepEqual(json('r.categoryParcelPlan'),{start:'2027-01',total:6});
+assert.deepEqual(json('categoryRows().map(categoryParcelLabel)'),['1/6','2/6','3/6','4/6','5/6','6/6']);
+assert.deepEqual(json('reservedSchedule(r).rows.filter(x=>x.kind==="resgate").map(x=>x.part)'),['1/6','2/6','3/6','4/6','5/6','6/6']);
+assert.equal(E("sharedRows('2027-03')[0].part"),'3/6');
+assert.equal(E("sharedSheet(['2027-03'])[1][2]"),'3/6');
+assert.match(E("printReport(sharedTotals('2027-01'))"),/Tratamento<\/td><td>1\/6<\/td>/);
+assert.ok(E("buildSharedPdf(sharedTotals(month),month)").includes('<312F36> Tj'));
+E("reservedDetails(rid)");assert.match(E('modalBody'),/Resgate da parcela 6\/6/);
+E("reserveMovementDetails(db.redemptionId,'2027-03')");assert.match(E('modalBody'),/Parcela 3\/6/);
+let feb=E("categoryRows('2027-02',cat)[0].id");
+open(feb,C,'2027-02');assert.match(E('modalBody'),/Parcela 2\/6/);
+assert.equal(submit({cat:C,amount:'350,00',desc:'Tratamento',categoryShared:'on',shareType:'pct',share:'50',scope:'one'}),true);
+assert.equal(E("sharedRows('2027-02')[0].part"),'2/6');
+assert.equal(E("reservedFlow('2027-02','resgate')"),17500);
+E('deleteCategoryEntry('+JSON.stringify(feb)+',"2027-02")');assert.equal(submit({scope:'one'}),true);
+assert.deepEqual(json('categoryRows().map(categoryParcelLabel)'),['1/6','3/6','4/6','5/6','6/6']);
+let jun=E("categoryRows('2027-06',cat)[0].id");
+E('deleteCategoryEntry('+JSON.stringify(jun)+',"2027-06")');assert.equal(submit({scope:'one'}),true);
+assert.deepEqual(json('categoryRows().map(categoryParcelLabel)'),['1/6','3/6','4/6','5/6']);
+assert.equal(E('purchaseReserves()[0].capital'),60000);
+E('reservedDeposit(rid)');assert.equal(submit({capital:'600,00',month:'2027-01',bank:'99Pay',done:'on',date:'2027-01-02'}),true);
+E('reservedWithdraw(rid,"2027-01")');assert.equal(submit({v:'150,00',date:'2027-01-05'}),true);
+let jan=E("categoryRows('2027-01',cat)[0].id");
+E('deleteCategoryEntry('+JSON.stringify(jan)+',"2027-01")');assert.equal(submit({scope:'one'}),true);
+assert.equal(E('reservedSchedule(purchaseReserves()[0]).rows.find(x=>x.kind==="resgate"&&x.date).part'),'1/6');
+assert.equal(E('reservedFlow(month,"resgate",true)'),15000);
+assert.deepEqual(json('categoryRows().map(categoryParcelLabel)'),['3/6','4/6','5/6']);
+E('undoLastOperation()');assert.equal(E("sharedRows('2027-01')[0].part"),'1/6');
+// A legacy unnumbered reserve, including an internal skipped month, is read without writes,
+// then its known calendar interval is persisted before any mutation.
+E(`update(()=>{let legacy='legacy-series';for(let m of ['2027-07','2027-09','2027-10'])db.categoryEntries.push({id:uid(),cat,m,seriesId:legacy,desc:'Antiga',v:10000,share:5000,done:false,date:''});db.purchaseReserves.push({id:'legacy-r',categorySeries:legacy,basis:'own',autoCapital:true,month:'2027-06',capital:15000,desc:'Antiga',date:'',withdrawals:[],yields:[]})});globalThis.legacy=JSON.stringify(db)`);
+assert.deepEqual(json("categoryRows().filter(x=>x.seriesId==='legacy-series').map(categoryParcelLabel)"),['1/4','3/4','4/4']);
+assert.equal(E('JSON.stringify(db)'),E('legacy'));
+const july=E("categoryRows('2027-07',cat)[0].id");
+E('deleteCategoryEntry('+JSON.stringify(july)+',"2027-07")');assert.equal(submit({scope:'one'}),true);
+assert.deepEqual(json("categoryRows().filter(x=>x.seriesId==='legacy-series').map(categoryParcelLabel)"),['3/4','4/4']);
+assert.deepEqual(json("linkedCategoryReserve('legacy-series').categoryParcelPlan"),{start:'2027-07',total:4});
+// Cancelling a pending reserve does not erase installment identifiers.
+E("reservedCancel('legacy-r')");
+assert.equal(E("!!linkedCategoryReserve('legacy-series')"),false);
+assert.deepEqual(json("categoryRows().filter(x=>x.seriesId==='legacy-series').map(categoryParcelLabel)"),['3/4','4/4']);
+// Non-reserved series remain ordinary recurring expenses.
+open('',C,'2027-11');assert.equal(submit({cat:C,amount:'20,00',desc:'Sem reserva',repeatCategory:'on',repeatMonths:'2'}),true);
+assert.equal(E("categoryParcelLabel(categoryRows('2027-11',cat)[0])"),'');
+assert.equal(E("sharedRows('2027-11').length"),0);
+console.log('PASS: numeração em detalhes, PDF, despesas compartilhadas, resgates, Excel; edição/exclusão, resgate confirmado, undo, legado e cancelamento');
+E(`$('modal').querySelector=s=>s==='h2'?{focus(){}}:null;categoryDetails(cat,'2027-03')`);
+assert.match(E("$('modal').innerHTML"),/Tratamento<small>Parcela 3\/6<\/small>/);
