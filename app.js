@@ -1,5 +1,5 @@
 'use strict';
-const APP_VERSION='2.5.21';
+const APP_VERSION='2.5.22';
 // Presentation only: preserve the original installment identifier for matching and editing.
 function displayPart(part){return /^1\s*\/\s*1$/.test(String(part??'').trim())?'-':String(part??'')}
 const extraIncome=['Resgate','Comissão','Streaming','Mãe','Gaby','Linda ❤️','IRPF'];
@@ -774,7 +774,7 @@ function deleteManualSharedExpense(id,ref=month){
 function adjustmentPart(a){return typeof a.part==='string'&&/^\d+\/\d+$/.test(a.part)?a.part:''}
 function isFullLindaPurchase(p){return p.importOrigin==='c6-linda-csv'&&p.wifeCard&&p.share===10000}
 function isFullLindaRefund(p){return isFullLindaPurchase(p)&&p.v<0}
-function sharedRows(m){let rows=[];for(let c of db.cats.filter(c=>['fixed','variable'].includes(c.g))){let x=rawCell(c.id,m);if(x.v>0&&x.share)rows.push({desc:c.name,source:groups[c.g],part:'',v:x.v,share:x.share});}for(let p of entries(m))if(p.share&&(p.v>0||isFullLindaRefund(p)))rows.push({desc:p.desc,source:db.cards.find(c=>c.id===p.card)?.name||'Cartão',part:p.part,v:p.v,share:p.share,importedLinda:p.importOrigin==='c6-linda-csv',isRefund:isFullLindaRefund(p)});for(const r of directRows(m))if(r.share&&r.v>0)rows.push({desc:r.desc,source:methods[r.method],part:'',v:r.v,share:r.share});for(const r of manualSharedExpenses(m))if(r.v>0&&r.share)rows.push({manualId:r.id,desc:r.desc,source:'Despesa sem cartão',part:'',v:r.v,share:r.share});return rows.map(r=>{let wife=wifeAmount(r.v,r.share);return {...r,wife,mine:r.v-wife}}).concat((db.sharedAdjustments?.[m]||[]).filter(a=>!isRoundingAdjustment(a)).map(a=>({id:a.id,desc:a.desc,source:a.amount<0?'Ajuste':'Abatimento',part:adjustmentPart(a),v:0,share:0,wife:-a.amount,mine:a.amount})))}
+function sharedRows(m){let rows=[];for(let c of db.cats.filter(c=>['fixed','variable'].includes(c.g))){let x=rawCell(c.id,m);if(x.v>0&&x.share)rows.push({desc:c.name,source:groups[c.g],part:'',v:x.v,share:x.share});}for(let p of entries(m))if(p.share&&(p.v>0||isFullLindaRefund(p)))rows.push({desc:p.desc,source:db.cards.find(c=>c.id===p.card)?.name||'Cartão',part:p.part,v:p.v,share:p.share,purchaseDate:p.purchaseDate,importedLinda:p.importOrigin==='c6-linda-csv',isRefund:isFullLindaRefund(p)});for(const r of directRows(m))if(r.share&&r.v>0)rows.push({desc:r.desc,source:methods[r.method],part:'',v:r.v,share:r.share});for(const r of manualSharedExpenses(m))if(r.v>0&&r.share)rows.push({manualId:r.id,desc:r.desc,source:'Despesa sem cartão',part:'',v:r.v,share:r.share});return rows.map(r=>{let wife=wifeAmount(r.v,r.share);return {...r,wife,mine:r.v-wife}}).concat((db.sharedAdjustments?.[m]||[]).filter(a=>!isRoundingAdjustment(a)).map(a=>({id:a.id,desc:a.desc,source:a.amount<0?'Ajuste':'Abatimento',part:adjustmentPart(a),v:0,share:0,wife:-a.amount,mine:a.amount})))}
 function sharedTotals(m){let rows=sharedRows(m),total=rows.reduce((a,r)=>a+r.v,0),wife=rows.reduce((a,r)=>a+r.wife,0),received=legacyClosed(m)?db.sharedReceipts?.[m]||0:receiptTotal(m);return {rows,total,wife,mine:total-wife,received,remaining:wife-received}}
 function pct(bp){if(typeof bp==='object')return 'Valor fixo';return (bp/100).toLocaleString('pt-BR',{maximumFractionDigits:2})+'%'}
 function syncAdjustmentForm(form){
@@ -816,6 +816,9 @@ function monthlyPdfTitle(ref){return 'Demonstrativo Mensal - '+fullMonths[Number
 function sharedPdfGroups(t){
  let groups=[{label:'Lançamentos manuais e demais',rows:[],kind:'manual'},{label:'Compras Cartão C6 Linda ❤️',rows:[],kind:'imported'},{label:'Abatimentos',rows:[],kind:'abatement'}];
  for(let r of t.rows)groups[r.source==='Abatimento'&&r.wife<0?2:r.importedLinda?1:0].rows.push(r);
+ // Only the PDF's imported section is sorted; undated rows and same-date ties retain their original order.
+ const dateKey=r=>simValidDate(r.purchaseDate)?r.purchaseDate:'';
+ groups[1].rows.sort((a,b)=>{let x=dateKey(a),y=dateKey(b);return x<y?1:x>y?-1:0});
  return groups.filter(g=>g.rows.length).map(g=>({...g,subtotal:g.rows.reduce((sum,r)=>sum+(r.wife||0),0)}))
 }
 function sharedAbatementTotal(t){return t.rows.filter(r=>r.source==='Abatimento'&&r.wife<0).reduce((sum,r)=>sum+r.wife,0)}
