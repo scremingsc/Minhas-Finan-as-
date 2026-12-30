@@ -39,10 +39,10 @@ html,body{touch-action:pan-x pan-y}button,input,select,textarea,summary{touch-ac
 .shared-expenses-table .shared-abatement td:first-child,.shared-expenses-table .shared-abatement td:nth-child(3){color:var(--red)}
 .sr-only{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap;border:0}
 .shared-expenses-table .row-action-cell,.entry-expenses-table .row-action-cell{width:1%;white-space:nowrap;text-align:right;padding-left:3px;padding-right:3px;vertical-align:middle}
-.row-menu-trigger{display:inline-grid;place-items:center;width:34px;height:44px;padding:0;font-size:25px;line-height:1;border-color:transparent;background:transparent;color:var(--text);border-radius:8px;vertical-align:middle}
+.row-menu-trigger{display:inline-grid;place-items:center;width:44px;height:44px;padding:0;font-size:25px;line-height:1;border-color:transparent;background:transparent;color:var(--text);border-radius:8px;vertical-align:middle}
 .row-menu-trigger:hover,.row-menu-trigger[aria-expanded=true]{background:var(--soft);border-color:var(--line)}
 .row-menu-trigger:focus-visible,.row-action-menu button:focus-visible{outline:2px solid var(--accent);outline-offset:-2px}
-.row-action-menu{position:fixed;z-index:30;top:0;left:0;width:156px;max-width:calc(100vw - 16px);padding:4px;border:1px solid var(--line);border-radius:10px;background:var(--panel);box-shadow:0 6px 20px #0003}
+.row-action-menu{position:fixed;z-index:30;top:0;left:0;width:202px;max-width:calc(100vw - 16px);padding:4px;border:1px solid var(--line);border-radius:10px;background:var(--panel);box-shadow:0 6px 20px #0003}
 .row-action-menu button{display:block;width:100%;min-height:44px;padding:10px 12px;text-align:left;border:0;border-radius:6px;background:transparent}
 .row-action-menu button+button{border-top:1px solid var(--line)}
 .row-action-menu button:hover{background:var(--soft)}
@@ -73,7 +73,7 @@ html,body{touch-action:pan-x pan-y}button,input,select,textarea,summary{touch-ac
  .entry-expenses-table th:nth-child(2){padding-left:0}
  .entry-expenses-table td.entry-value,.entry-expenses-table th:nth-child(4){white-space:nowrap;padding-left:8px;padding-right:4px;text-align:right}
  .entry-expenses-table .row-action-cell{padding:0 0 0 3px}
- .entry-expenses-table .row-menu-trigger{width:30px;min-height:44px}
+ .entry-expenses-table .row-menu-trigger{width:44px;min-height:44px}
 }
 
 /* Conferência do CSV: sinalização de possíveis divergências em toda a linha. */
@@ -102,3 +102,13 @@ body.dark .monthly > details[data-overview-box="income"]{--group-bg:#18382f;--gr
 body.dark .monthly > details[data-overview-box="invest"]{--group-bg:#1c3047;--group-border:#426b9e;--group-text:#96bfff}
 #undoLast{flex-shrink:0}
 @media(max-width:370px){#undoLast{font-size:13px;padding:8px}header strong{font-size:17px}}
+.third-purchases .row-action-cell{width:1%;padding:2px}
+.third-purchases td:first-child,.shared-expenses-table td:first-child{white-space:normal;overflow-wrap:anywhere}
+.row-menu-trigger{flex:0 0 44px;min-width:44px}
+.row-action-menu{max-height:calc(100dvh - 16px);overflow:auto}
+@media(max-width:480px){
+ .third-purchases td,.third-purchases th{padding:7px 3px}
+ .shared-expenses-table .row-action-cell,.entry-expenses-table .row-action-cell{padding:0}
+ .third-purchases td:first-child,.shared-expenses-table td:first-child{min-width:48px}
+ .third-purchases,.shared-expenses-table{font-size:14px}
+}

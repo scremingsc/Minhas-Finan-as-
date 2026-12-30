@@ -1,5 +1,5 @@
 'use strict';
-const APP_VERSION='2.5.32';
+const APP_VERSION='2.5.33';
 // Presentation only: preserve the original installment identifier for matching and editing.
 function displayPart(part){return /^1\s*\/\s*1$/.test(String(part??'').trim())?'-':String(part??'')}
 const extraIncome=['Resgate','Comissão','Streaming','Mãe','Gaby','Linda ❤️','IRPF'];
@@ -203,7 +203,7 @@ function categoryRepeatMonths(m,n){
  if(ms.some(t=>!/^\d{4}-(0[1-9]|1[0-2])$/.test(t)))throw Error('Período inválido.');
  return ms;
 }
-function categorySeriesScope(){return sel('Aplicar alteração','scope',[['one','Somente este lançamento'],['future','Este e os seguintes da série'],['all','Todos os lançamentos da série']],'one')}
+function categorySeriesScope(r){return sel('Aplicar alteração','scope',r&&categoryParcelLabel(r)?installmentScopes():[['one','Somente este lançamento'],['future','Este e os seguintes da série'],['all','Todos os lançamentos da série']],'one')}
 function categoryRepeatFields(){return check('Repetir lançamento mensalmente','repeatCategory',false)+'<div data-category-repeat-fields hidden>'+field('Quantidade de meses','repeatMonths','','number','min="2" max="600" step="1" required disabled')+'<p class="muted">Inclui o mês de referência. Os lançamentos existentes nos demais meses serão preservados.</p></div>'}
 function categoryReserveAmount(v,share,basis){return basis==='total'?v:Math.max(0,v-wifeAmount(v,share))}
 function categoryReserveFields(r,ref){
@@ -241,24 +241,26 @@ function removeManualCategory(r,dest=null){
 function deleteLegacyCategory(cat,m){
  let r=manualCategoryEntry(cat,m);
  if(!r||guarded(m)||!confirm('Excluir este lançamento por categoria?'))return;
- if(update(()=>removeManualCategory(r),'Lançamento excluído.'))categoryDetails(cat,m)
+ let reopen=$('modal').open;
+ if(update(()=>removeManualCategory(r),'Lançamento excluído.')&&reopen)categoryDetails(cat,m)
 }
-function editCategoryEntry(id='',cat='',ref=filterMonth||month,manual=false){
+function editCategoryEntry(id='',cat='',ref=filterMonth||month,manual=false,copy=false){
  let r=manual?manualCategoryEntry(cat,ref):null;if(manual&&!r)return;try{if(id)r=categoryEntryAt(id,ref)}catch(e){alert(e.message);return}
  if(id&&!r)return;
+ if(copy&&r){r={cat:r.cat,m:r.m,desc:r.desc,v:r.v,share:r.share,rateType:r.rateType};manual=false}
  let m=r?.m||ref,selected=r?.cat||cat,opts=categoryOptions();
  if(guarded(m))return;
  if(!opts.length){alert('Cadastre uma categoria manual de receita ou despesa.');return}
  if(selected&&!categoryEligible(selected))return;
  let d=$('modal'),fromDetails=!!d.querySelector('.category-details')&&d.open;
  if(d.open)d.close();
- let form='<p class="muted">Mês de referência: <strong>'+esc(monthLabel(m))+'</strong></p>'+sel('Categoria','cat',[['','Selecione a categoria'],...opts],selected)+field('Valor (R$)','amount',r?fmt(r.v):'','text','required')+field('Descrição','desc',r?.desc||'','text','required maxlength="240"');
+ let form=(r?.seriesId?categorySeriesScope(r):'')+field('Valor (R$)','amount',r?fmt(r.v):'','text','required')+field('Descrição','desc',r?.desc||'','text','required maxlength="240"')+sel('Categoria','cat',[['','Selecione a categoria'],...opts],selected)+'<p class="muted">Mês de referência: <strong>'+esc(monthLabel(m))+'</strong></p>';
  if(!r)form+='<p class="muted" data-category-existing></p>'+check('Detalhar parte do valor manual já cadastrado, sem aumentar o total','split',false);
  if(r&&categoryParcelLabel(r))form+='<p class="muted">Parcela '+esc(categoryParcelLabel(r))+'</p>';
  form+=categoryShareFields(r,selected);
- if(r?.seriesId)form+=categorySeriesScope();else form+=categoryRepeatFields();
+ if(!r?.seriesId)form+=categoryRepeatFields();
  form+=categoryReserveFields(r,m);
- modal(r?'Editar lançamento por categoria':'Novo lançamento por categoria',form,f=>{
+ modal(copy?'Duplicar lançamento':r?'Editar lançamento por categoria':'Novo lançamento por categoria',form,f=>{
   let dest=String(f.get('cat')||''),desc=String(f.get('desc')||'').trim(),v=cents(f.get('amount')),split=!r&&f.has('split'),repeat=!r?.seriesId&&f.has('repeatCategory');
   if(!categoryEligible(dest)||!desc||v<=0)throw Error('Selecione uma categoria, informe a descrição e um valor positivo.');
   let shared=categoryExpense(dest)&&f.has('categoryShared'),rateType=shared?String(f.get('shareType')||'total'):'',share=shared?readManualSharedRate(v,rateType,f.get('share'),f.get('shareAmount')):0;
@@ -266,7 +268,7 @@ function editCategoryEntry(id='',cat='',ref=filterMonth||month,manual=false){
   let ms=repeat?categoryRepeatMonths(m,Number(f.get('repeatMonths'))):[m];
   const result=update(()=>{
    if(manual)removeManualCategory(r,dest);
-   let old=manual?r:r&&categoryEntryAt(r.id,m);if(r&&!old)throw Error('Lançamento não encontrado neste mês.');
+   let old=copy?null:manual?r:r&&categoryEntryAt(r.id,m);if(r&&!copy&&!old)throw Error('Lançamento não encontrado neste mês.');
    let scope=String(f.get('scope')||'one'),selectedRows=old?categorySeriesTargets(old,scope):[];
    for(const t of ms)guard(t);for(const z of selectedRows)guardCategoryEntry(z);
    let x=rawCell(dest,m),done=!!old?.done,date=old?.date||'';
@@ -323,7 +325,7 @@ function deleteCategoryEntry(id,ref=filterMonth||month){
  }
  if(!r.seriesId){if(!confirm('Excluir este lançamento por categoria?'))return;if(remove('one')&&reopen)categoryDetails(r.cat,r.m);return}
  if(d.open)d.close();
- modal('Excluir lançamento recorrente','<p>'+esc(r.desc)+' · '+esc(monthLabel(r.m))+'</p>'+categorySeriesScope()+'<p class="muted">Somente os lançamentos desta série serão afetados.</p>',f=>{if(!confirm('Confirma a exclusão dos lançamentos selecionados?'))return false;let ok=remove(String(f.get('scope')||'one'));if(ok&&reopen)setTimeout(()=>categoryDetails(r.cat,r.m),0);return ok},'Excluir');
+ modal('Excluir lançamento recorrente','<p>'+esc(r.desc)+' · '+esc(monthLabel(r.m))+'</p>'+categorySeriesScope(r)+'<p class="muted">Somente os lançamentos desta série serão afetados.</p>',f=>{if(!confirm('Confirma a exclusão dos lançamentos selecionados?'))return false;let ok=remove(String(f.get('scope')||'one'));if(ok&&reopen)setTimeout(()=>categoryDetails(r.cat,r.m),0);return ok},'Excluir');
 }
 
 
@@ -346,6 +348,8 @@ function syncPurchaseFields(form){
  let series=form.querySelector('[data-edit-series]'),scope=form.elements.scope?.value,whole=scope==='all',shares=scope==='shares';
  if(series){
   series.hidden=!whole;
+  let total=form.querySelector('[data-series-value]');
+  if(total){total.hidden=!whole;form.elements.seriesValue.disabled=!whole}
   for(let control of series.querySelectorAll('input,select'))control.disabled=!whole;
   for(let group of form.querySelectorAll('[data-edit-single],[data-edit-description]')){
    let active=group.hasAttribute('data-edit-single')?!whole&&!shares:!shares;
@@ -362,8 +366,8 @@ function purchaseAllocation(f,card){let dest=f.get('destination')||'own',person=
 function thirdReceipts(person,m){return db.thirdReceipts?.[person+'|'+m]||[]}
 function thirdTotals(person,m){let rows=entries(m).filter(r=>r.third===person),id=db[person+'Id'],manual=rawCell(id,m),linked=rows.filter(r=>r.thirdLegacy).reduce((a,r)=>a+r.v,0),auto=rows.reduce((a,r)=>a+r.v,0),manualRemaining=Math.max(0,manual.v-linked),total=auto+manualRemaining,received=(manual.done?manual.v:0)+thirdReceipts(person,m).reduce((a,r)=>a+r.v,0);return {rows,manual:manual.v,manualRemaining,linked,auto,total,received,remaining:total-received}}
 function manualLabel(person,m){let x=db.thirdManualLabels?.[person+'|'+m];return x&&typeof x.desc==='string'?{desc:x.desc,part:x.part||''}:{desc:'Receita anterior',part:'—'}}
-function thirdView(){let m=month;return '<h1>Compras para terceiros</h1>'+monthNav(m)+['mae','gaby'].map(person=>{let t=thirdTotals(person,m),locked=m<db.start||db.closed[m];return overviewPanel('third-'+person,thirdName(person),'<div class="tiles">'+tile('Valor Total',t.total)+tile('Já recebido',t.received)+tile(t.remaining<0?'Excesso recebido':'Falta receber',Math.abs(t.remaining))+'</div><div class="list"><table><thead><tr><th>Descrição</th><th>Parcela</th><th>Valor</th></tr></thead><tbody>'+t.rows.map(r=>'<tr><td>'+esc(r.desc)+'</td><td>'+esc(displayPart(r.part))+'</td><td>'+money(r.v)+'</td></tr>').join('')+(t.manualRemaining?'<tr><td>'+esc(manualLabel(person,m).desc)+'</td><td>'+esc(displayPart(manualLabel(person,m).part))+'</td><td>'+money(t.manualRemaining)+'</td></tr>':'')+(!t.rows.length&&!t.manualRemaining?'<tr><td colspan="3">Nenhuma compra.</td></tr>':'')+'</tbody><tfoot><tr><td colspan="2">Total</td><td>'+money(t.total)+'</td></tr></tfoot></table></div>'+thirdReceipts(person,m).map(r=>'<div class="line"><span>Recebimento: '+money(r.v)+'</span><button data-act="thirdDeleteReceipt" data-id="'+person+'" data-m="'+esc(r.id)+'" '+(locked?'disabled':'')+'>Excluir</button></div>').join('')+'<div class="actions"><button data-act="thirdReceipt" data-id="'+person+'" '+(locked?'disabled':'')+'>Registrar recebimento</button><button data-act="thirdPdf" data-id="'+person+'">Salvar PDF</button></div>',collapsibleAmount(t.total),'shared-report')}).join('')+annualTable('third',m)+''}
-function editThirdReceipt(person){let m=month;if(!thirdName(person)||guarded(m))return;modal('Recebimento · '+thirdName(person),field('Valor recebido (R$)','v','','text','required'),f=>update(()=>{guard(m);let v=cents(f.get('v'));if(v<=0)throw Error('Informe valor positivo.');((db.thirdReceipts??={})[person+'|'+m]??=[]).push({id:uid(),v})}))}
+function thirdView(){let m=month;return '<h1>Compras para terceiros</h1>'+monthNav(m)+['mae','gaby'].map(person=>{let t=thirdTotals(person,m),locked=m<db.start||db.closed[m];return overviewPanel('third-'+person,thirdName(person),'<div class="tiles">'+tile('Valor Total',t.total)+tile('Já recebido',t.received)+tile(t.remaining<0?'Excesso recebido':'Falta receber',Math.abs(t.remaining))+'</div><div class="list"><table class="third-purchases"><thead><tr><th>Descrição</th><th>Parcela</th><th>Valor</th><th class="row-action-cell"><span class="sr-only">Ações</span></th></tr></thead><tbody>'+t.rows.map(r=>'<tr><td>'+esc(r.desc)+'</td><td>'+esc(displayPart(r.part))+'</td><td>'+money(r.v)+'</td><td class="row-action-cell">'+rowMenuTrigger('editPurchase','deletePurchase',r.id,m,r.desc,locked)+'</td></tr>').join('')+(t.manualRemaining?'<tr><td>'+esc(manualLabel(person,m).desc)+'</td><td>'+esc(displayPart(manualLabel(person,m).part))+'</td><td>'+money(t.manualRemaining)+'</td><td></td></tr>':'')+(!t.rows.length&&!t.manualRemaining?'<tr><td colspan="4">Nenhuma compra.</td></tr>':'')+'</tbody><tfoot><tr><td colspan="2">Total</td><td>'+money(t.total)+'</td><td></td></tr></tfoot></table></div>'+thirdReceipts(person,m).map(r=>'<div class="line"><span>Recebimento: '+money(r.v)+'</span>'+rowMenuTrigger('thirdEditReceipt','thirdDeleteReceipt',person,r.id,'Recebimento de '+thirdName(person),locked)+'</div>').join('')+'<div class="actions"><button data-act="thirdReceipt" data-id="'+person+'" '+(locked?'disabled':'')+'>Registrar recebimento</button><button data-act="thirdPdf" data-id="'+person+'">Salvar PDF</button></div>',collapsibleAmount(t.total),'shared-report')}).join('')+annualTable('third',m)+''}
+function editThirdReceipt(person,id=''){let m=month,old=thirdReceipts(person,m).find(x=>x.id===id);if(id&&!old||!thirdName(person)||guarded(m))return;modal((old?'Editar recebimento · ':'Recebimento · ')+thirdName(person),field('Valor recebido (R$)','v',old?fmt(old.v):'','text','required'),f=>update(()=>{guard(m);let v=cents(f.get('v'));if(v<=0)throw Error('Informe valor positivo.');if(old)old.v=v;else ((db.thirdReceipts??={})[person+'|'+m]??=[]).push({id:uid(),v})}))}
 function deleteThirdReceipt(person,id){let m=month;if(!thirdName(person)||!confirm('Excluir este recebimento?'))return;update(()=>{guard(m);(db.thirdReceipts??={})[person+'|'+m]=thirdReceipts(person,m).filter(r=>r.id!==id)})}
 function cell(id,m){let x=rawCell(id,m);let person=thirdPerson(id);if(person){let t=thirdTotals(person,m);return {...x,v:t.total,auto:!!t.rows.length,done:t.total>0&&t.received>=t.total,partial:t.received>0&&t.received<t.total}}if(id===db.lindaId&&!legacyClosed(m)){let v=lindaPlan(m),received=datedReceiptTotal(m);return {...x,v,done:v>0&&received>=v,date:'',partial:received>0&&received<v,auto:true}}
  let rows=directRows(m,id).concat(categoryRows(m,id));if(!rows.length)return x;let v=x.v+rows.reduce((sum,r)=>sum+r.v,0);return {...x,v,done:(!x.v||x.done)&&rows.every(r=>r.done),partial:(!!x.v&&x.done||rows.some(r=>r.done))&&(!(!x.v||x.done)||rows.some(r=>!r.done))}}
@@ -487,8 +491,10 @@ function entryFilterLabels(){let labels=[];if(filterCard)labels.push(db.cards.fi
 function entryFilters(){modal('Filtrar lançamentos',sel('Cartão','card',[['','Todos'],...db.cards.map(c=>[c.id,c.name])],filterCard)+sel('Tipo de compra','kind',entryKindOptions,filterKind)+sel('Compra para','dest',entryDestinationOptions,filterDestination)+purchaseDescriptionField('descriptionFilter',filterDescription,false,'Descrição da compra')+field('Valor exato do lançamento (R$)','filterValue',filterValue===null?'':money(filterValue),'text','placeholder="Qualquer valor"')+check('Somente compras no C6 Linda','wifeOnly',filterWife)+'<div class="actions"><button type="button" data-act="clearEntryFilters">Limpar filtros</button></div>',f=>{let card=f.get('card')||'',kind=f.get('kind')||'',dest=f.get('dest')||'',value=optionalPurchaseValue(f.get('filterValue'));if(card&&!db.cards.some(c=>c.id===card)||!entryKindOptions.some(([k])=>k===kind)||!entryDestinationOptions.some(([k])=>k===dest))throw Error('Filtro inválido.');filterCard=card;filterKind=kind;filterDestination=dest;filterWife=f.has('wifeOnly');filterDescription=String(f.get('descriptionFilter')??'').trim();filterValue=value;render();return true},'Aplicar filtros')}
 function clearEntryFilters(){resetEntryFilters();let d=$('modal');if(d.open)d.close();render()}
 let activeRowMenu=null;
-function rowMenuTrigger(edit,remove,id,ref,description,locked=false){
- return '<button type="button" class="row-menu-trigger" data-row-menu data-edit="'+esc(edit)+'" data-remove="'+esc(remove)+'" data-id="'+esc(id)+'" data-m="'+esc(ref)+'" aria-label="Ações: '+esc(description)+'" aria-haspopup="menu" aria-controls="rowActionMenu" aria-expanded="false" '+(locked?'disabled':'')+'><span aria-hidden="true">⋮</span></button>'
+const duplicateActions={editPurchase:'copyPurchase',editCategoryEntry:'copyCategory',editLegacyCategory:'copyLegacy',editManualShared:'copyManualShared',editAdjustment:'copyAdjustment'};
+function rowMenuTrigger(edit,remove,id,ref,description,locked=false,details=''){
+
+ return '<button type="button" class="row-menu-trigger" data-row-menu data-details="'+esc(details)+'" data-edit="'+esc(edit)+'" data-remove="'+esc(remove)+'" data-id="'+esc(id)+'" data-m="'+esc(ref)+'" aria-label="Ações: '+esc(description)+'" aria-haspopup="menu" aria-controls="rowActionMenu" aria-expanded="false" '+(locked?'disabled':'')+'><span aria-hidden="true">⋮</span></button>'
 }
 function closeRowMenu(restoreFocus=false){
  if(!activeRowMenu)return;
@@ -499,7 +505,9 @@ function openRowMenu(trigger){
  if(trigger.disabled)return;
  if(activeRowMenu===trigger){closeRowMenu(true);return}
  closeRowMenu();let menu=$('rowActionMenu'),{edit,remove,id,m}=trigger.dataset;let parent=trigger.closest('dialog')||document.body;if(menu.parentElement!==parent)parent.appendChild(menu);
- menu.innerHTML='<button type="button" role="menuitem" data-act="'+esc(edit)+'" data-id="'+esc(id)+'" data-m="'+esc(m)+'">Editar</button><button type="button" role="menuitem" class="danger" data-act="'+esc(remove)+'" data-id="'+esc(id)+'" data-m="'+esc(m)+'">Excluir</button>';
+ const item=(act,label,danger=false,target=id)=>act?'<button type="button" role="menuitem" '+(danger?'class="danger" ':'')+'data-act="'+esc(act)+'" data-id="'+esc(target)+'" data-m="'+esc(m)+'">'+label+'</button>':'';
+ let details=trigger.dataset.details;
+ menu.innerHTML=(edit==='asset'?item('assetHistory','Histórico'):'')+(details?item('reservedDetails','Detalhar / movimentar',false,details):'')+item(edit,'Editar')+item(duplicateActions[edit],'Duplicar')+item(remove,details?'Excluir lançamento':'Excluir',true);
  menu.hidden=false;activeRowMenu=trigger;trigger.setAttribute('aria-expanded','true');
  let r=trigger.getBoundingClientRect(),w=menu.offsetWidth,h=menu.offsetHeight,vw=document.documentElement.clientWidth,vh=document.documentElement.clientHeight,gap=6,edge=8;
  let left=Math.max(edge,Math.min(r.right-w,vw-w-edge)),top=r.bottom+gap;
@@ -521,7 +529,7 @@ document.addEventListener('keydown',e=>{
  else return;
  e.preventDefault();items[next].focus({preventScroll:true})
 });
-document.addEventListener('scroll',()=>closeRowMenu(),true);
+document.addEventListener('scroll',e=>{if(activeRowMenu&&e.target!==$('rowActionMenu'))closeRowMenu()},true);
 $('modal').addEventListener('close',()=>closeRowMenu());
 window.addEventListener('resize',()=>closeRowMenu());
 
@@ -626,7 +634,9 @@ function bindPurchaseDescription(form){
  wrap.addEventListener('focusout',e=>{if(!choosing&&!pending&&e.relatedTarget&&!wrap.contains(e.relatedTarget))hide()});
  wrap.addEventListener('keydown',e=>{if(list.hidden)return;if(e.key==='Escape'){e.preventDefault();e.stopPropagation();choosing=true;input.focus({preventScroll:true});hide();choosing=false}else if(e.key==='ArrowDown'||e.key==='ArrowUp'){let buttons=[...list.children],i=buttons.indexOf(e.target);if(!buttons.length)return;e.preventDefault();let next=e.key==='ArrowDown'?i+1:i<0?buttons.length-1:i-1;if(next<0)input.focus({preventScroll:true});else buttons[Math.min(next,buttons.length-1)].focus({preventScroll:true})}})
 }
-function newPurchase(){if(!db.cards.length)return alert('Cadastre um cartão.');let start=filterMonth||month;modal('Nova compra',sel('Cartão','card',db.cards.map(c=>[c.id,c.name]),filterCard||db.cards[0].id)+field('Valor total da compra ou mensal da recorrência (R$)','v','','text','required')+purchaseDescriptionField()+sel('Tipo','kind',[['one','Compra única'],['part','Parcelada'],['rec','Recorrente mensal']],'one')+'<div data-purchase-type><div data-kind="part" hidden>'+field('Número total de parcelas','n','','number','min="2" max="600" step="1" disabled')+sel('Valor informado','valueMode',[['total','Total da compra'],['unit','Valor de cada parcela']],'total')+'</div><div data-kind="rec" hidden>'+field('Última fatura (deixe em branco para indeterminada)','end','','month','disabled')+'</div></div>'+reservedFields(start)+allocationFields(filterCard||db.cards[0].id),f=>update(()=>{let kind=f.get('kind'),end=kind==='rec'?f.get('end'):'',v=cents(f.get('v')),totalParts=kind==='part'?Number(f.get('n')):1,firstPart=1,n=totalParts,desc=f.get('desc').trim();if(!desc||v<=0||!start||!Number.isInteger(n)||!Number.isInteger(firstPart)||!Number.isInteger(totalParts)||firstPart<1||n<(kind==='part'?2:1)||totalParts>600||end&&end<start)throw Error('Verifique os dados da compra.');let remaining=v;if(kind==='part'){if(f.get('valueMode')==='unit')remaining=v*n;else remaining=Math.floor(v/totalParts)*n+v%totalParts;}if(!Number.isSafeInteger(remaining)||remaining<n)throw Error('Valor insuficiente ou fora do limite.');let p={id:uid(),kind,start,end,value:remaining,n,firstPart,totalParts,card:f.get('card'),desc,purchaseDate:'',over:{},...purchaseAllocation(f,f.get('card'))};guardSeries(p,start);db.purchases.push(p);createPurchaseReserve(p,f);filterMonth=start;month=start;year=Number(start.slice(0,4))}))}function legacyForDestination(allocation,original){return {...allocation,thirdLegacy:!!allocation.third&&allocation.third===original.third&&!!original.thirdLegacy}}
+function newPurchase(source=null){if(!db.cards.length)return alert('Cadastre um cartão.');let start=source?.m||filterMonth||month,card=source?.card||filterCard||db.cards[0].id;
+ let location=sel('Cartão','card',db.cards.map(c=>[c.id,c.name]),card),value=field('Valor total da compra ou mensal da recorrência (R$)','v',source?fmt(source.v):'','text','required')+purchaseDescriptionField('desc',source?.desc||'');
+ modal(source?'Duplicar lançamento':'Nova compra',(source?value+location+field('Mês da fatura','invoiceMonth',start,'month','required'):location+value)+sel('Tipo','kind',[['one','Compra única'],['part','Parcelada'],['rec','Recorrente mensal']],'one')+'<div data-purchase-type><div data-kind="part" hidden>'+field('Número total de parcelas','n','','number','min="2" max="600" step="1" disabled')+sel('Valor informado','valueMode',[['total','Total da compra'],['unit','Valor de cada parcela']],'total')+'</div><div data-kind="rec" hidden>'+field('Última fatura (deixe em branco para indeterminada)','end','','month','disabled')+'</div></div>'+allocationFields(card,source?.third,source?.share,source?.wifeCard)+reservedFields(start),f=>update(()=>{if(source)start=purchaseLocation(f,source,source.m,'one').ref;let kind=f.get('kind'),end=kind==='rec'?f.get('end'):'',v=cents(f.get('v')),totalParts=kind==='part'?Number(f.get('n')):1,firstPart=1,n=totalParts,desc=f.get('desc').trim();if(!desc||v<=0||!start||!Number.isInteger(n)||!Number.isInteger(firstPart)||!Number.isInteger(totalParts)||firstPart<1||n<(kind==='part'?2:1)||totalParts>600||end&&end<start)throw Error('Verifique os dados da compra.');let remaining=v;if(kind==='part'){if(f.get('valueMode')==='unit')remaining=v*n;else remaining=Math.floor(v/totalParts)*n+v%totalParts;}if(!Number.isSafeInteger(remaining)||remaining<n)throw Error('Valor insuficiente ou fora do limite.');let p={id:uid(),kind,start,end,value:remaining,n,firstPart,totalParts,card:f.get('card'),desc,purchaseDate:'',over:{},...purchaseAllocation(f,f.get('card'))};guardSeries(p,start);db.purchases.push(p);createPurchaseReserve(p,f);filterMonth=start;month=start;year=Number(start.slice(0,4))}))}function legacyForDestination(allocation,original){return {...allocation,thirdLegacy:!!allocation.third&&allocation.third===original.third&&!!original.thirdLegacy}}
 function historicalLegacyOverrides(p,base,from=p.start){let result={};for(let [m,o] of Object.entries(p.over||{})){if(m<from||!o||o.skip)continue;let legacy=legacyForDestination(base,{third:o.third??p.third,thirdLegacy:o.thirdLegacy??p.thirdLegacy}).thirdLegacy;if(legacy!==base.thirdLegacy)result[m]={thirdLegacy:legacy}}return result}
 function editedPurchaseShape(p,kind,totalInput,endInput){
  if(!['one','part','rec'].includes(kind))throw Error('Tipo de compra inválido.');
@@ -695,19 +705,60 @@ function wholePurchaseEdit(p,f,desc,allocation,location={card:p.card,delta:0,ref
  guardSeries(p,p.start);let relocated=shiftPurchaseSchedule(next,location);guardSeries(relocated,relocated.start);
  Object.assign(p,relocated)
 }
+function refundEditor(o,copy=false){
+ let body=field('Valor do estorno (R$)','v',fmt(Math.abs(o.v)),'text','required')+purchaseDescriptionField('desc',o.desc)+sel('Cartão','card',db.cards.map(c=>[c.id,c.name]),o.card)+field('Mês da fatura','invoiceMonth',o.m,'month','required');
+ modal(copy?'Duplicar estorno':'Editar estorno',body,f=>update(()=>{
+  let p=db.purchases.find(x=>x.id===o.id),desc=String(f.get('desc')||'').trim(),v=-Math.abs(cents(f.get('v'))),loc=purchaseLocation(f,p,o.m,'one');
+  if(!desc||!v||!p)throw Error('Confira o valor e a descrição do estorno.');
+  if(o.wifeCard&&!isC6(loc.card))throw Error('O estorno do C6 Linda deve permanecer no C6.');
+  assertUnpaid(loc.card,loc.ref);
+  if(copy){db.purchases.push({id:uid(),desc,card:loc.card,start:loc.ref,kind:'one',n:1,value:v,over:{},wifeCard:o.wifeCard,share:o.share,third:o.third});return}
+  guard(o.m);assertUnpaid(p.card,o.m);
+  if(loc.changed)moveSinglePurchase(p,o,o.m,loc,v,desc,occurrenceAllocation(o));
+  else p.over={...p.over,[o.m]:{...p.over?.[o.m],desc,v}}
+ }))
+}
+function occurrenceAllocation(o){return {third:o.third,share:o.share,wifeCard:o.wifeCard}}
+function editRemainingParts(p,o,m,location,v,desc,allocation){
+ // Manter as parcelas selecionadas juntas e conservar os centavos e as exceções individuais.
+ guardSeries(p,m);
+ let remaining=p.n-purchaseMonthDelta(p.start,m),over={},sum=0;
+ for(let i=0;i<remaining;i++){
+  let ref=shift(m,i),x=occurrence(p,ref);
+  if(!x){over[ref]={skip:true};continue}
+  let amount=v===o.v?x.v:v,name=desc===o.desc?x.desc:desc;
+  let dest=samePurchaseAllocation(allocation,o,location.card)?occurrenceAllocation(x):allocation;
+  if(!isC6(location.card))dest.wifeCard=false;
+  over[ref]={...p.over[ref],v:amount,desc:name,...legacyForDestination(dest,x)};
+  sum+=amount
+ }
+ if(!location.changed){Object.assign(p.over,over);reconcilePurchaseReserve(p);return}
+ let next=shiftPurchaseSchedule({...p,start:m,n:remaining,firstPart:Number(o.part.split('/')[0]),totalParts:p.totalParts||p.n,value:sum,desc,over,...legacyForDestination(allocation,o)},location);
+ guardSeries(next,next.start);
+ if(m===p.start)Object.assign(p,next);
+ else{
+  p.end=shift(m,-1);
+  for(let ref of Object.keys(p.over))if(ref>=m)delete p.over[ref];
+  db.purchases.push({...next,id:uid()})
+ }
+}
+function installmentScopes(){return [['one','Somente esta parcela'],['future','Esta e as próximas parcelas'],['all','Toda a compra']]}
 function editPurchase(id,m){
  let p=db.purchases.find(p=>p.id===id),o=p&&occurrence(p,m);if(!o)return;
- let scopes=p.kind==='rec'?[['one','Somente esta fatura'],['future','Esta e as futuras'],['all','Toda a compra']]:[['one','Somente esta parcela'],['shares','Somente destinatário/rateio da compra inteira'],['all','Toda a compra']];
+ if(o.v<0)return refundEditor(o);
+ let scopes=p.kind==='rec'?[['one','Somente esta fatura'],['future','Esta e as próximas faturas'],['all','Toda a compra']]:p.kind==='part'?[...installmentScopes(),['shares','Somente destinatário/rateio da compra inteira']]:[['one','Somente este lançamento'],['all','Toda a compra']];
  let isolated=p.kind==='part'&&p.n<(p.totalParts||p.n)-(p.firstPart||1)+1;
  let info='<p class="muted">Primeira fatura registrada: <strong>'+monthLabel(p.start)+'</strong>. O valor informado considera as parcelas cadastradas. Alterações de valor ou do tipo podem recalcular as parcelas. Alterar o mês desloca toda a série e sua última fatura. Faturas pagas são protegidas.</p>';
  if(isolated)info+='<p class="muted">Este registro contém apenas parte da compra original. Outros registros importados separadamente não serão alterados. Verifique se há lançamentos já cadastrados antes de ampliar o número de parcelas.</p>';
- let body=sel('Aplicar alteração','scope',scopes,'one')+'<div data-edit-location>'+sel('Cartão','card',db.cards.map(c=>[c.id,c.name]),o.card)+field('Mês da fatura','invoiceMonth',m,'month','required')+'</div>'+
+ let body=sel('Aplicar alteração','scope',scopes,'one')+
+ '<div data-edit-single>'+field(p.kind==='part'?'Valor da parcela (R$)':p.kind==='rec'?'Valor mensal (R$)':'Valor (R$)','v',fmt(o.v),'text','required')+'</div>'+
+ '<div data-series-value hidden>'+field('Valor total (R$)','seriesValue',fmt(p.value),'text','required disabled')+'</div>'+
+ '<div data-edit-description>'+purchaseDescriptionField('desc',o.desc)+'</div>'+
+ '<div data-edit-location>'+sel('Cartão','card',db.cards.map(c=>[c.id,c.name]),o.card)+field('Mês da fatura','invoiceMonth',m,'month','required')+'</div>'+
  '<div data-edit-series hidden>'+sel('Tipo de compra','kind',[['one','Compra única'],['part','Parcelada'],['rec','Recorrente mensal']],p.kind)+
  '<div data-purchase-type><div data-kind="part" hidden>'+field('Número total de parcelas','n',p.kind==='part'?(p.totalParts||p.n):'','number','min="2" max="600" step="1" disabled')+sel('Valor informado','valueMode',[['total','Total das parcelas cadastradas'],['unit','Valor de cada parcela']],'total')+'</div>'+
- '<div data-kind="rec" hidden>'+field('Última fatura (deixe em branco para indeterminada)','end',p.kind==='rec'?(p.end||''):'','month','disabled')+'</div></div>'+
- field('Valor total da compra ou mensal da recorrência (R$)','seriesValue',fmt(p.value),'text','required')+info+'</div>'+(linkedReserve(p.id)?'<p class="muted">Investimento vinculado: gerencie em Investimentos. Resgates confirmados serão preservados.</p>':reservedFields(p.start))+
- '<div data-edit-single>'+field('Valor desta parcela/mensalidade (R$)','v',fmt(o.v),'text','required')+'</div>'+
- '<div data-edit-description>'+purchaseDescriptionField('desc',o.desc)+'</div>'+allocationFields(p.card,o.third,o.share,o.wifeCard);
+ '<div data-kind="rec" hidden>'+field('Última fatura (deixe em branco para indeterminada)','end',p.kind==='rec'?(p.end||''):'','month','disabled')+'</div></div>'+info+'</div>'+
+ allocationFields(o.card,o.third,o.share,o.wifeCard)+(linkedReserve(p.id)?'<p class="muted">Investimento vinculado: gerencie em Investimentos. Resgates confirmados serão preservados.</p>':reservedFields(p.start));
  modal('Editar lançamento',body,f=>update(()=>{
   let scope=f.get('scope');if(!scopes.some(([k])=>k===scope))throw Error('Opção de alteração inválida.');
   let location=purchaseLocation(f,p,m,scope),allocation=purchaseAllocation(f,location.card),base=legacyForDestination(allocation,p);guard(m);guardReservedRelocation(p,location,scope);
@@ -717,6 +768,7 @@ function editPurchase(id,m){
   if(scope==='shares'){if(o.v<=0)throw Error('Dados inválidos.');guard(p.start);for(let a of Object.values(p.over))if(a){let legacy=legacyForDestination(base,{third:a.third??p.third,thirdLegacy:a.thirdLegacy??p.thirdLegacy}).thirdLegacy;delete a.share;delete a.third;delete a.thirdLegacy;delete a.wifeCard;if(legacy!==base.thirdLegacy)a.thirdLegacy=legacy}Object.assign(p,base);return}
   let v=cents(f.get('v')),desc=String(f.get('desc')||'').trim();if(v<=0||!desc)throw Error('Dados inválidos.');
   if(scope==='one'){if(location.changed){moveSinglePurchase(p,o,m,location,v,desc,allocation);follow();return}if(v!==o.v||desc!==o.desc)assertUnpaid(p.card,m);p.over[m]={...p.over[m],v,desc,...legacyForDestination(allocation,o)};reconcilePurchaseReserve(p)}
+  else if(scope==='future'&&p.kind==='part'){editRemainingParts(p,o,m,location,v,desc,allocation);follow()}
   else if(scope==='future'&&p.kind==='rec'){guardSeries(p,m);let locationOnly=location.changed&&v===o.v&&desc===o.desc&&samePurchaseAllocation(allocation,o,location.card),kept=locationOnly?Object.fromEntries(Object.entries(p.over||{}).filter(([ref])=>ref>=m)):historicalLegacyOverrides(p,base,m),next=shiftPurchaseSchedule(locationOnly?{...p,start:m,over:kept}:{...p,start:m,value:v,desc,...base,over:kept},location);guardSeries(next,next.start);if(m===p.start)Object.assign(p,next);else{p.end=shift(m,-1);db.purchases.push({...next,id:uid()})}follow()}
   else throw Error('Opção de alteração inválida.')
  }));
@@ -729,7 +781,7 @@ function editPurchase(id,m){
   }
  }catch{}finally{syncPurchaseFields(form)}})
 }
-function deletePurchase(id,m){let p=db.purchases.find(p=>p.id===id);modal('Excluir lançamento',`<p>${esc(p.desc)} · ${monthLabel(m)}</p>`+sel('Excluir','scope',[['one','Somente este lançamento'],['future','Este e os futuros'],['all','Toda a compra/recorrência']],'one'),f=>{if(!confirm('Confirma a exclusão?'))return false;return update(()=>{let s=f.get('scope');if(s==='one'){guard(m);assertUnpaid(p.card,m);p.over=p.over||{};p.over[m]={skip:true}}else{let from=s==='all'?p.start:m;guardSeries(p,from);if(from===p.start)db.purchases=db.purchases.filter(x=>x.id!==id);else p.end=shift(m,-1)}reconcilePurchaseReserve(p)})})}function monthInputSupported(){let i=document.createElement('input');i.type='month';return i.type==='month'}
+function deletePurchase(id,m){let p=db.purchases.find(p=>p.id===id);modal('Excluir lançamento',`<p>${esc(p.desc)} · ${monthLabel(m)}</p>`+sel('Excluir','scope',p.kind==='part'?installmentScopes():p.kind==='rec'?[['one','Somente esta fatura'],['future','Esta e as próximas faturas'],['all','Toda a compra']]:[['one','Somente este lançamento']],'one'),f=>{if(!confirm('Confirma a exclusão do lançamento original?'))return false;return update(()=>{let s=f.get('scope');if(s==='one'){guard(m);assertUnpaid(p.card,m);p.over=p.over||{};p.over[m]={skip:true}}else{let from=s==='all'?p.start:m;guardSeries(p,from);if(from===p.start)db.purchases=db.purchases.filter(x=>x.id!==id);else p.end=shift(m,-1)}reconcilePurchaseReserve(p)})})}function monthInputSupported(){let i=document.createElement('input');i.type='month';return i.type==='month'}
 // Keep the month selector immediately below the real (responsive) tab bar.
 function syncStickyNavHeight(){let nav=$('nav'),root=document.documentElement;if(!nav?.getBoundingClientRect||!root?.style)return;let height=nav.getBoundingClientRect().height;if(height>0)root.style.setProperty('--sticky-nav-height',height+'px')}
 function initStickyNav(){let nav=$('nav');if(!nav?.getBoundingClientRect)return;syncStickyNavHeight();window.addEventListener('resize',syncStickyNavHeight,{passive:true});if(typeof ResizeObserver==='function'){let observer=new ResizeObserver(syncStickyNavHeight);observer.observe(nav)}}
@@ -858,16 +910,22 @@ function overviewCell(id,m){
 function reserveMovementDetails(id,m){
  let deposit=id===db.reserveId,label=deposit?'Reserva':'Resgate',ordinary=deposit?'Aporte para a reserva financeira':'Resgate da reserva financeira',heading=deposit?'Aportes de compras reservadas':'Resgates de compras reservadas';
  let x=rawCell(id,m),linked=reserveLinkedRows(id,m),total=x.v+linked.reduce((sum,r)=>sum+r.v,0),locked=m<db.start||!!db.closed[m];
- let body='<div class="line"><span>'+ordinary+(x.v?'<small class="entry-note">'+(x.done?'Efetivado':'Previsto')+'</small>':'')+'</span><strong>'+money(x.v)+'</strong><button type="button" data-act="editManualCell" data-id="'+esc(id)+'" data-m="'+esc(m)+'" '+(locked?'disabled':'')+'>Editar</button></div><h3>'+heading+'</h3>'+
- linked.map(r=>'<div class="line"><span>'+esc(r.desc)+'<small class="entry-note">'+(r.part?'Parcela '+esc(r.part)+' · ':'')+(r.date?'Efetivado · '+esc(r.date.split('-').reverse().join('/')):'Previsto')+'</small></span><strong>'+money(r.v)+'</strong><button type="button" data-act="reserveMovementDetailsOpen" data-id="'+esc(r.reserveId)+'">Detalhar</button></div>').join('')+'<div class="line"><strong>Total</strong><strong>'+money(total)+'</strong></div><p class="muted">A caixa na Visão Geral confirma as movimentações previstas do mês. Resgates livres são gerenciados nos detalhes.</p>';
+ let body='<div class="line"><span>'+ordinary+(x.v?'<small class="entry-note">'+(x.done?'Efetivado':'Previsto')+'</small>':'')+'</span><strong>'+money(x.v)+'</strong>'+rowMenuTrigger('editManualCell','',id,m,ordinary,locked)+'</div><h3>'+heading+'</h3>'+
+ linked.map(r=>'<div class="line"><span>'+esc(r.desc)+'<small class="entry-note">'+(r.part?'Parcela '+esc(r.part)+' · ':'')+(r.date?'Efetivado · '+esc(r.date.split('-').reverse().join('/')):'Previsto')+'</small></span><strong>'+money(r.v)+'</strong>'+rowMenuTrigger('','',r.reserveId,m,r.desc,false,r.reserveId)+'</div>').join('')+'<div class="line"><strong>Total</strong><strong>'+money(total)+'</strong></div><p class="muted">A caixa na Visão Geral confirma as movimentações previstas do mês. Resgates livres são gerenciados nos detalhes.</p>';
  modal(label+' · '+monthLabel(m),body,()=>true,'Fechar')
 }
 function reservedGroupValue(g,m){return g==='income'?reservedFlow(m,'resgate'):g==='invest'?reservedFlow(m,'aporte'):0}
 function reservedOpen(m){if(m)selectMonth(m);page='invest';render()}
+function reservedActions(r){
+ let list=r.categorySeries?reservedCategoryRows(r):reservedObligations(r),row=list.find(x=>x.m===month)||list.find(x=>x.m>month)||list[list.length-1];
+ if(!row)return rowMenuTrigger('','',r.id,month,reservedTitle(r),false,r.id);
+ let category=!!r.categorySeries;
+ return '<span>'+esc(monthLabel(row.m))+'</span>'+rowMenuTrigger(category?'editCategoryEntry':'editPurchase',category?'deleteCategoryEntry':'deletePurchase',category?row.id:r.purchase,row.m,reservedTitle(r),false,r.id)
+}
 function reservedPanel(){
  let list=purchaseReserves();return overviewPanel('invest-purchase-reserves','Compras com valor reservado',(!list.length?'<p class="muted">Nenhuma compra ou despesa mensal com investimento vinculado.</p>':tile('Saldo reservado efetivo · '+monthLabel(month),reservedTotal(month))+list.map(r=>{
   let p=reservedPurchase(r),s=reservedSchedule(r),redeemed=reservedEvents(r).filter(x=>x.kind==='resgate'&&x.date.slice(0,7)<=month).reduce((a,x)=>a+x.v,0),yielded=(r.yields||[]).filter(x=>x.date.slice(0,7)<=month).reduce((a,x)=>a+x.v,0),pending=s.rows.filter(x=>x.kind==='resgate'&&!x.date),count=r.categorySeries?reservedCategoryRows(r).filter(x=>x.m<=month&&x.done&&x.date?.slice(0,7)<=month).length:p?.kind==='part'?Array.from({length:p.n},(_,i)=>shift(p.start,i)).filter(m=>m<=month&&occurrence(p,m)&&pay(p.card,m).done&&pay(p.card,m).date?.slice(0,7)<=month).length:0;
-  return '<div class="panel"><h3>'+esc(reservedTitle(r))+'</h3><p class="muted">'+esc(r.bank||'Instituição não informada')+(r.categorySeries?' · '+(reservedCategoryRows(r).length?'Despesa por categoria · '+(r.basis==='total'?'Valor integral':'Minha parte'):'Série excluída'):p?' · '+esc(db.cards.find(c=>c.id===p.card)?.name||''):' · Compra excluída')+'</p><div class="line">Capital reservado<strong>'+money(r.capital)+'</strong></div><div class="line">Saldo reservado efetivo<strong>'+money(reservedBalance(r,month))+'</strong></div><div class="line">Total resgatado até o mês<strong>'+money(redeemed)+'</strong></div><div class="line">Rendimentos líquidos até o mês<strong>'+money(yielded)+'</strong></div><div class="line">'+(r.categorySeries?'Lançamentos pagos até o mês':'Parcelas com fatura paga até o mês')+'<strong>'+count+'</strong></div><div class="line">Resgates pendentes<strong>'+pending.length+'</strong></div><div class="actions"><button data-act="reservedDetails" data-id="'+esc(r.id)+'">Detalhar / movimentar</button></div></div>'
+  return '<div class="panel"><h3>'+esc(reservedTitle(r))+'</h3><p class="muted">'+esc(r.bank||'Instituição não informada')+(r.categorySeries?' · '+(reservedCategoryRows(r).length?'Despesa por categoria · '+(r.basis==='total'?'Valor integral':'Minha parte'):'Série excluída'):p?' · '+esc(db.cards.find(c=>c.id===p.card)?.name||''):' · Compra excluída')+'</p><div class="line">Capital reservado<strong>'+money(r.capital)+'</strong></div><div class="line">Saldo reservado efetivo<strong>'+money(reservedBalance(r,month))+'</strong></div><div class="line">Total resgatado até o mês<strong>'+money(redeemed)+'</strong></div><div class="line">Rendimentos líquidos até o mês<strong>'+money(yielded)+'</strong></div><div class="line">'+(r.categorySeries?'Lançamentos pagos até o mês':'Parcelas com fatura paga até o mês')+'<strong>'+count+'</strong></div><div class="line">Resgates pendentes<strong>'+pending.length+'</strong></div><div class="line">Lançamento '+reservedActions(r)+'</div></div>'
  }).join(''))+'<p class="muted">Não duplique valores na Reserva ou em ativos manuais. Confirme as movimentações reais.</p>',collapsibleAmount(reservedTotal(month)))
 }
 function reservedDetails(id){
@@ -912,7 +970,7 @@ function reserveForecastTable(ref=month){
  }).join('');
  return overviewPanel('invest-reserve-table','Reserva prevista · '+y,'<div class="list"><table><thead><tr><th scope="col">Mês</th><th scope="col">Saldo previsto</th></tr></thead><tbody>'+rows+'</tbody></table></div>',collapsibleAmount(reserveBalances(ym(y,11)).planned),'annual-totals')
 }
-function investView(){let total=db.assets.reduce((s,a)=>s+a.balance,0)+(db.reserve.includeInAssets?reserveBalances(month).effective:0)+reservedTotal(month);return `<h1>Investimentos</h1>${monthNav(month)}<div class="tiles overview-tiles">${tile('Patrimônio investido (reservas + ativos selecionados)',total)}</div>${reservePanel()}${reserveForecastTable(month)}${reservedPanel()}<div class="toolbar"><button class="primary" data-act="asset">+ Investimento</button></div><div class="panel"><div class="list"><table><thead><tr><th>Ativo</th><th>Instituição</th><th>Capital informado</th><th>Saldo atualizado</th><th>Data</th><th></th></tr></thead><tbody>${db.assets.map(a=>`<tr><td>${esc(a.name)}</td><td>${esc(a.bank)}</td><td>${money(a.capital)}</td><td>${money(a.balance)}</td><td>${esc(a.date)}</td><td><button data-act="asset" data-id="${a.id}">Atualizar</button> <button data-act="assetHistory" data-id="${a.id}">Histórico</button></td></tr>`).join('')||'<tr><td colspan="6">Nenhum investimento cadastrado.</td></tr>'}</tbody></table></div></div><p class="muted">Não registre a mesma reserva em ativos manuais.</p>`}function editAsset(id){let a=db.assets.find(x=>x.id===id)||{id:uid(),name:'',bank:'',capital:0,balance:0,date:now(),history:[]};modal(id?'Atualizar investimento':'Novo investimento',field('Ativo','name',a.name,'text','required')+field('Instituição','bank',a.bank)+field('Capital líquido aportado (R$)','capital',fmt(a.capital))+field('Saldo atualizado (R$)','balance',fmt(a.balance))+field('Data da posição','date',a.date,'date','required'),f=>update(()=>{let name=f.get('name').trim(),capital=cents(f.get('capital')),balance=cents(f.get('balance')),date=f.get('date');if(!name||balance<0||!date||date>now()||id&&date<a.date)throw Error('Dados inválidos ou anteriores à última posição.');let next={...a,name,capital,balance,date,bank:f.get('bank'),history:[...(a.history||[]),{date,capital,balance}]};if(id)db.assets=db.assets.map(x=>x.id===id?next:x);else db.assets.push(next)}))}function assetHistory(id){let a=db.assets.find(x=>x.id===id);modal('Histórico · '+esc(a.name),`<div class="list"><table><tr><th>Data</th><th>Capital</th><th>Saldo</th></tr>${a.history.map(x=>`<tr><td>${esc(x.date)}</td><td>${money(x.capital)}</td><td>${money(x.balance)}</td></tr>`).join('')}</table></div>`,()=>true)}function overviewAnalysisPanels(){
+function investView(){let total=db.assets.reduce((s,a)=>s+a.balance,0)+(db.reserve.includeInAssets?reserveBalances(month).effective:0)+reservedTotal(month);return `<h1>Investimentos</h1>${monthNav(month)}<div class="tiles overview-tiles">${tile('Patrimônio investido (reservas + ativos selecionados)',total)}</div>${reservePanel()}${reserveForecastTable(month)}${reservedPanel()}<div class="toolbar"><button class="primary" data-act="asset">+ Investimento</button></div><div class="panel"><div class="list"><table><thead><tr><th>Ativo</th><th>Instituição</th><th>Capital informado</th><th>Saldo atualizado</th><th>Data</th><th></th></tr></thead><tbody>${db.assets.map(a=>`<tr><td>${esc(a.name)}</td><td>${esc(a.bank)}</td><td>${money(a.capital)}</td><td>${money(a.balance)}</td><td>${esc(a.date)}</td><td>${rowMenuTrigger('asset','',a.id,month,a.name)}</td></tr>`).join('')||'<tr><td colspan="6">Nenhum investimento cadastrado.</td></tr>'}</tbody></table></div></div><p class="muted">Não registre a mesma reserva em ativos manuais.</p>`}function editAsset(id){let a=db.assets.find(x=>x.id===id)||{id:uid(),name:'',bank:'',capital:0,balance:0,date:now(),history:[]};modal(id?'Atualizar investimento':'Novo investimento',field('Ativo','name',a.name,'text','required')+field('Instituição','bank',a.bank)+field('Capital líquido aportado (R$)','capital',fmt(a.capital))+field('Saldo atualizado (R$)','balance',fmt(a.balance))+field('Data da posição','date',a.date,'date','required'),f=>update(()=>{let name=f.get('name').trim(),capital=cents(f.get('capital')),balance=cents(f.get('balance')),date=f.get('date');if(!name||balance<0||!date||date>now()||id&&date<a.date)throw Error('Dados inválidos ou anteriores à última posição.');let next={...a,name,capital,balance,date,bank:f.get('bank'),history:[...(a.history||[]),{date,capital,balance}]};if(id)db.assets=db.assets.map(x=>x.id===id?next:x);else db.assets.push(next)}))}function assetHistory(id){let a=db.assets.find(x=>x.id===id);modal('Histórico · '+esc(a.name),`<div class="list"><table><tr><th>Data</th><th>Capital</th><th>Saldo</th></tr>${a.history.map(x=>`<tr><td>${esc(x.date)}</td><td>${money(x.capital)}</td><td>${money(x.balance)}</td></tr>`).join('')}</table></div>`,()=>true)}function overviewAnalysisPanels(){
  let ms=range(year),vals=ms.map(m=>plan(m)),max=Math.max(1,...vals.map(Math.abs));
  let monthly=ms.map((m,i)=>`<div class="line"><span>${months[i]}</span><div style="flex:1;background:var(--line);border-radius:5px;overflow:hidden;height:12px"><div style="width:${Math.abs(vals[i])/max*100}%;height:100%;background:var(--${vals[i]<0?'red':'accent'})"></div></div><strong class="${style(vals[i])}">${money(vals[i])}</strong></div>`).join('');
  return overviewPanel('result','Resultado mensal previsto',monthly)
@@ -933,9 +991,10 @@ function readManualSharedRate(v,kind,pct,amount){
 }
 function manualSharedForm(ref,a){
  let kind=a?.rateType||'total',pct=kind==='pct'&&typeof a.share==='number'?a.share/100:50,amount=kind==='amount'&&typeof a.share==='object'?fmt(a.share.amount):'';
- return '<div data-shared-manual><p class="muted">Mês de referência: <strong>'+esc(monthLabel(ref))+'</strong></p>'+
+ return '<div data-shared-manual>'+
  field('Valor total (R$)','v',a?fmt(a.v):'','text','required')+
  field('Descrição','desc',a?.desc||'','text','required')+
+ '<p class="muted">Mês de referência: <strong>'+esc(monthLabel(ref))+'</strong></p>'+
  sel('Tipo de rateio','shareType',[['total','Valor total'],['pct','Percentual'],['amount','Valor em reais']],kind)+
  '<div data-manual-rate="pct" '+(kind==='pct'?'':'hidden')+'>'+field('Percentual da Linda (%)','share',pct,'number','min="0.01" max="100" step="0.01" '+(kind==='pct'?'required':'disabled'))+'</div>'+
  '<div data-manual-rate="amount" '+(kind==='amount'?'':'hidden')+'>'+field('Parte da Linda (R$)','shareAmount',amount,'text',kind==='amount'?'required':'disabled')+'</div>'+
@@ -949,10 +1008,11 @@ function syncManualSharedForm(form){
  let preview=form.querySelector('[data-manual-preview]'),v=0;
  try{v=cents(form.elements.v.value);preview.textContent=v>0?money(wifeAmount(v,readManualSharedRate(v,kind,form.elements.share.value,form.elements.shareAmount.value))):money(0)}catch{preview.textContent='—'}
 }
-function editManualSharedExpense(id='',ref=month){
+function editManualSharedExpense(id='',ref=month,copy=false){
  if(guarded(ref))return;
  let a=id?manualSharedExpenses(ref).find(x=>x.id===id):null;if(id&&!a)return;
- modal(a?'Editar despesa compartilhada':'Nova despesa compartilhada',manualSharedForm(ref,a),f=>update(()=>{
+ if(copy)id='';
+ modal(copy?'Duplicar despesa compartilhada':a?'Editar despesa compartilhada':'Nova despesa compartilhada',manualSharedForm(ref,a),f=>update(()=>{
   guard(ref);
   let desc=String(f.get('desc')??'').trim(),v=cents(f.get('v')),rateType=f.get('shareType');
   if(!desc)throw Error('Informe a descrição.');
@@ -969,8 +1029,8 @@ function deleteManualSharedExpense(id,ref=month){
 }
 function adjustmentPart(a){return typeof a.part==='string'&&/^\d+\/\d+$/.test(a.part)?a.part:''}
 function isFullLindaPurchase(p){return p.importOrigin==='c6-linda-csv'&&p.wifeCard&&p.share===10000}
-function isFullLindaRefund(p){return isFullLindaPurchase(p)&&p.v<0}
-function sharedRows(m){let rows=[];for(let c of db.cats.filter(c=>['fixed','variable'].includes(c.g))){let x=rawCell(c.id,m);if(x.v>0&&x.share)rows.push({desc:c.name,source:groups[c.g],part:'',v:x.v,share:x.share});}for(let p of entries(m))if(p.share&&(p.v>0||isFullLindaRefund(p)))rows.push({desc:p.desc,source:db.cards.find(c=>c.id===p.card)?.name||'Cartão',part:p.part,v:p.v,share:p.share,purchaseDate:p.purchaseDate,importedLinda:p.importOrigin==='c6-linda-csv',isRefund:isFullLindaRefund(p)});for(const r of directRows(m))if(r.share&&r.v>0)rows.push({desc:r.desc,source:methods[r.method],part:'',v:r.v,share:r.share});for(const r of categoryRows(m))if(categoryExpense(r.cat)&&r.v>0&&r.share)rows.push({desc:r.desc,source:'Categoria',part:categoryParcelLabel(r),v:r.v,share:r.share});for(const r of manualSharedExpenses(m))if(r.v>0&&r.share)rows.push({manualId:r.id,desc:r.desc,source:'Despesa sem cartão',part:'',v:r.v,share:r.share});return rows.map(r=>{let wife=wifeAmount(r.v,r.share);return {...r,wife,mine:r.v-wife}}).concat((db.sharedAdjustments?.[m]||[]).filter(a=>!isRoundingAdjustment(a)).map(a=>({id:a.id,desc:a.desc,source:a.amount<0?'Ajuste':'Abatimento',part:adjustmentPart(a),v:0,share:0,wife:-a.amount,mine:a.amount})))}
+function isFullLindaRefund(p){return p.v<0&&p.wifeCard&&p.share===10000}
+function sharedRows(m){let rows=[];for(let c of db.cats.filter(c=>['fixed','variable'].includes(c.g))){let x=rawCell(c.id,m);if(x.v>0&&x.share)rows.push({legacyCat:c.id,desc:c.name,source:groups[c.g],part:'',v:x.v,share:x.share});}for(let p of entries(m))if(p.share&&(p.v>0||isFullLindaRefund(p)))rows.push({purchaseId:p.id,desc:p.desc,source:db.cards.find(c=>c.id===p.card)?.name||'Cartão',part:p.part,v:p.v,share:p.share,purchaseDate:p.purchaseDate,importedLinda:p.importOrigin==='c6-linda-csv',isRefund:isFullLindaRefund(p)});for(const r of directRows(m))if(r.share&&r.v>0)rows.push({desc:r.desc,source:methods[r.method],part:'',v:r.v,share:r.share});for(const r of categoryRows(m))if(categoryExpense(r.cat)&&r.v>0&&r.share)rows.push({categoryId:r.id,desc:r.desc,source:'Categoria',part:categoryParcelLabel(r),v:r.v,share:r.share});for(const r of manualSharedExpenses(m))if(r.v>0&&r.share)rows.push({manualId:r.id,desc:r.desc,source:'Despesa sem cartão',part:'',v:r.v,share:r.share});return rows.map(r=>{let wife=wifeAmount(r.v,r.share);return {...r,wife,mine:r.v-wife}}).concat((db.sharedAdjustments?.[m]||[]).filter(a=>!isRoundingAdjustment(a)).map(a=>({id:a.id,desc:a.desc,source:a.amount<0?'Ajuste':'Abatimento',part:adjustmentPart(a),v:0,share:0,wife:-a.amount,mine:a.amount})))}
 function sharedTotals(m){let rows=sharedRows(m),total=rows.reduce((a,r)=>a+r.v,0),wife=rows.reduce((a,r)=>a+r.wife,0),received=legacyClosed(m)?db.sharedReceipts?.[m]||0:receiptTotal(m);return {rows,total,wife,mine:total-wife,received,remaining:wife-received}}
 function pct(bp){if(typeof bp==='object')return 'Valor fixo';return (bp/100).toLocaleString('pt-BR',{maximumFractionDigits:2})+'%'}
 function syncAdjustmentForm(form){
@@ -979,13 +1039,20 @@ function syncAdjustmentForm(form){
  for(let c of fields.querySelectorAll('input,select'))c.disabled=!active;
  form.elements.adjustmentCount.required=active;
 }
-function editAdjustment(id='',ref=month){
+function adjustmentTargets(a,ref,scope){
+ if(!a.seriesId||scope==='one')return [[ref,a]];
+ if(!['future','all'].includes(scope))throw Error('Selecione o período.');
+ return Object.entries(db.sharedAdjustments).flatMap(([m,list])=>list.filter(x=>x.seriesId===a.seriesId&&(scope==='all'||m>=ref)).map(x=>[m,x]))
+}
+function editAdjustment(id='',ref=month,copy=false){
  if(guarded(ref))return;
  let a=id?(db.sharedAdjustments?.[ref]||[]).find(x=>x.id===id):null;if(id&&!a)return;
- let part=a&&adjustmentPart(a),body=field('Descrição','desc',a?.desc||'','text','required')+field(part?'Valor desta parcela (R$)':'Valor a descontar (R$)','amount',a?fmt(a.amount):'','text','required');
- if(part)body+='<p class="muted">Parcela '+esc(part)+'. A alteração será aplicada somente a esta parcela.</p>';
+ if(copy&&a)a={desc:a.desc,amount:a.amount};
+ let part=a&&adjustmentPart(a),body=(part&&a.seriesId?sel('Aplicar alteração','scope',installmentScopes(),'one'):'')+field(part?'Valor desta parcela (R$)':'Valor a descontar (R$)','amount',a?fmt(a.amount):'','text','required')+field('Descrição','desc',a?.desc||'','text','required');
+ if(part)body+='<p class="muted">Parcela '+esc(part)+'</p>';
  else body+=sel('Tipo','adjustmentKind',[['one','Único'],['part','Parcelado']],'one')+'<div data-adjustment-part hidden>'+field('Número de parcelas','adjustmentCount','','number','min="2" max="600" step="1" disabled')+sel('Valor informado','adjustmentValueMode',[['total','Valor total'],['unit','Valor de cada parcela']],'total')+'</div>';
- modal(a?'Editar abatimento':'Novo abatimento',body,f=>update(()=>{
+ if(copy)a=null;
+ modal(copy?'Duplicar abatimento':a?'Editar abatimento':'Novo abatimento',body,f=>update(()=>{
   guard(ref);let desc=String(f.get('desc')??'').trim(),amount=Math.abs(cents(f.get('amount')));
   if(!desc||!amount)throw Error('Informe descrição e valor.');
   if(isRoundingAdjustment({desc}))throw Error('Esta descrição é reservada ao ajuste de arredondamento antigo.');
@@ -993,7 +1060,11 @@ function editAdjustment(id='',ref=month){
   if(!['one','part'].includes(kind)||kind==='part'&&(!Number.isInteger(n)||n<2||n>600))throw Error('Informe o número de parcelas, entre 2 e 600.');
   let amounts=adjustmentAmounts(amount,n,kind==='part'?f.get('adjustmentValueMode'):'total');
   let refs=amounts.map((v,i)=>shift(ref,i));for(let m of refs)guard(m);
-  if(a&&part){Object.assign(a,{desc,amount});return}
+  if(a&&part){
+   let change=amount!==a.amount;
+   for(let [m,x] of adjustmentTargets(a,ref,f.get('scope')||'one')){guard(m);x.desc=desc;if(change)x.amount=amount}
+   return
+  }
   let seriesId=n>1?uid():'';
   for(let i=0;i<n;i++){
    let m=refs[i],list=(db.sharedAdjustments??={})[m]??=[],record={id:i===0&&a?a.id:uid(),desc,amount:amounts[i],...(n>1?{seriesId,part:(i+1)+'/'+n}:{})};
@@ -1003,8 +1074,12 @@ function editAdjustment(id='',ref=month){
  syncAdjustmentForm($('dialogForm'))
 }
 function deleteAdjustment(id,ref=month){
- let a=(db.sharedAdjustments?.[ref]||[]).find(x=>x.id===id);if(!a||guarded(ref)||!confirm(adjustmentPart(a)?'Excluir somente a parcela '+adjustmentPart(a)+' deste abatimento?':'Excluir abatimento?'))return false;
- return update(()=>{guard(ref);db.sharedAdjustments[ref]=db.sharedAdjustments[ref].filter(x=>x.id!==id)})
+ let a=(db.sharedAdjustments?.[ref]||[]).find(x=>x.id===id);if(!a||guarded(ref))return false;
+ const remove=scope=>confirm('Confirma a exclusão dos abatimentos selecionados?')&&update(()=>{
+  for(let [m,x] of adjustmentTargets(a,ref,scope)){guard(m);db.sharedAdjustments[m]=db.sharedAdjustments[m].filter(z=>z!==x)}
+ });
+ if(!a.seriesId)return remove('one');
+ modal('Excluir abatimento',sel('Excluir','scope',installmentScopes(),'one'),f=>remove(f.get('scope')),'Excluir')
 }
 function c6WifeForecast(ref){return [1,2].map(n=>{let m=shift(ref,n);return {m,v:entries(m).filter(p=>p.kind==='part'&&p.wifeCard&&isC6(p.card)&&p.share).reduce((a,p)=>a+wifeAmount(p.v,p.share),0)}})}
 function fullMonthLabel(ref,separator=' de '){return fullMonths[Number(ref.slice(5))-1]+separator+ref.slice(0,4)}
@@ -1083,12 +1158,15 @@ const fullMonths=['Janeiro','Fevereiro','Março','Abril','Maio','Junho','Julho',
 function annualTableValues(kind,m){if(kind==='shared')return [sharedTotals(m).wife];let mae=thirdTotals('mae',m).total,gaby=thirdTotals('gaby',m).total;return [mae,gaby,mae+gaby]}
 function annualTable(kind,ref){let y=Number(ref.slice(0,4)),headers=kind==='shared'?['Valor Total']:['Mãe','Gaby','Total'],ms=range(y);return '<details class="panel annual-totals no-print" data-annual-table="'+kind+'" '+(annualTableOpen[kind]?'open':'')+'><summary>Totais mensais · '+y+'</summary><div class="list"><table><thead><tr><th scope="col">Mês</th>'+headers.map(h=>'<th scope="col">'+h+'</th>').join('')+'</tr></thead><tbody>'+ms.map((m,i)=>'<tr data-total-month="'+m+'" '+(m===ref?'class="selected-month"':'')+'><th scope="row">'+fullMonths[i]+'</th>'+annualTableValues(kind,m).map(v=>'<td'+(v<0?' class="neg"':'')+'>'+esc(money(v))+'</td>').join('')+'</tr>').join('')+'</tbody></table></div></details>'}
 function sharedRowActions(r,ref,locked){
+ if(r.purchaseId)return rowMenuTrigger('editPurchase','deletePurchase',r.purchaseId,ref,r.desc,locked);
+ if(r.categoryId)return rowMenuTrigger('editCategoryEntry','deleteCategoryEntry',r.categoryId,ref,r.desc,locked);
+ if(r.legacyCat)return rowMenuTrigger('editLegacyCategory','deleteLegacyCategory',r.legacyCat,ref,r.desc,locked);
  if(!r.manualId&&!r.id)return '';
  let manual=!!r.manualId;
  return rowMenuTrigger(manual?'editManualShared':'editAdjustment',manual?'deleteManualShared':'deleteAdjustment',manual?r.manualId:r.id,ref,r.desc,locked)
 }
 function sharedSection(id,title,items,ref,locked){
- let subtotal=items.reduce((sum,r)=>sum+r.wife,0),hasActions=items.some(r=>r.manualId||r.id),columns=hasActions?4:3;
+ let subtotal=items.reduce((sum,r)=>sum+r.wife,0),hasActions=items.some(r=>r.manualId||r.id||r.purchaseId||r.categoryId||r.legacyCat),columns=hasActions?4:3;
  let rows=items.map(r=>`<tr${r.source==='Abatimento'&&r.wife<0?' class="shared-abatement"':''}><td>${esc(r.desc)}</td><td>${esc(displayPart(r.part))}</td><td>${money(r.wife)}</td>${hasActions?'<td class="row-action-cell">'+sharedRowActions(r,ref,locked)+'</td>':''}</tr>`).join('')||'<tr><td colspan="'+columns+'">Nenhuma despesa nesta caixa.</td></tr>';
  return overviewPanel(id,title,`<div class="list"><table class="shared-expenses-table"><thead><tr><th>Descrição</th><th>Parcela</th><th>Valor</th>${hasActions?'<th class="row-action-cell" scope="col"><span class="sr-only">Ações</span></th>':''}</tr></thead><tbody>${rows}</tbody></table></div>`,collapsibleAmount(subtotal),'shared-section shared-report no-print')
 }
@@ -1098,14 +1176,20 @@ function sharedView(){
  let manual=t.rows.filter(r=>!r.importedLinda),imported=t.rows.filter(r=>r.importedLinda);
  return `${printReport(t)}<h1 class="no-print">Despesas Compartilhadas</h1>${monthNav(month)}${actions}<div class="panel shared-report no-print"><h2>Demonstrativo · ${monthLabel(month)}</h2><div class="tiles">${tile('Valor Total',t.wife)}${tile('Já recebido',t.received)}${tile(t.remaining<0?'Saldo a devolver (excesso)':'Falta receber',Math.abs(t.remaining))}</div></div>${sharedSection('shared-manual','Lançamentos manuais',manual,month,locked)}${sharedSection('shared-linda-csv','Compras C6 Linda ❤️',imported,month,locked)}${annualTable('shared',month)}`
 }
-function sharedReceipt(ref=month){if(guarded(ref))return;let list=receipts(ref),t=sharedTotals(ref);modal('Recebimentos · '+monthLabel(ref),`<p>Valor previsto: <strong>${money(lindaPlan(ref))}</strong> · Recebido com data: <strong>${money(datedReceiptTotal(ref))}</strong></p><p class="muted">Registre cada transferência separadamente. Não é necessário lançar a receita na Visão Geral.</p>${db.lindaLegacy?.[ref]&&!sharedRows(ref).length?'<p class="muted">Previsão manual anterior preservada por não haver despesas compartilhadas neste mês. Ao cadastrar rateios, o total passará a ser automático.</p>':''}${list.map(r=>`<div class="line"><span>${money(r.v)} · ${esc(r.date||'Sem data — confirmar')}</span><span><button type="button" data-act="editReceipt" data-m="${ref}" data-id="${esc(r.id)}">Editar</button> <button type="button" data-act="deleteReceipt" data-m="${ref}" data-id="${esc(r.id)}">Excluir</button></span></div>`).join('')}`+field('Novo recebimento (R$)','v','','text','required')+field('Data efetiva','date',now(),'date','required'),f=>storeReceipt(ref,null,f));}
+function sharedReceipt(ref=month){if(guarded(ref))return;let list=receipts(ref),t=sharedTotals(ref);modal('Recebimentos · '+monthLabel(ref),`<p>Valor previsto: <strong>${money(lindaPlan(ref))}</strong> · Recebido com data: <strong>${money(datedReceiptTotal(ref))}</strong></p><p class="muted">Registre cada transferência separadamente. Não é necessário lançar a receita na Visão Geral.</p>${db.lindaLegacy?.[ref]&&!sharedRows(ref).length?'<p class="muted">Previsão manual anterior preservada por não haver despesas compartilhadas neste mês. Ao cadastrar rateios, o total passará a ser automático.</p>':''}${list.map(r=>`<div class="line"><span>${money(r.v)} · ${esc(r.date||'Sem data — confirmar')}</span><span>${rowMenuTrigger('editReceipt','deleteReceipt',r.id,ref,'Recebimento '+money(r.v))}</span></div>`).join('')}`+field('Novo recebimento (R$)','v','','text','required')+field('Data efetiva','date',now(),'date','required'),f=>storeReceipt(ref,null,f));}
 function storeReceipt(ref,id,f){return update(()=>{guard(ref);let list=receipts(ref).map(r=>({...r})),old=list.find(r=>r.id===id),v=cents(f.get('v')),date=f.get('date');if(v<=0||!date||date>now())throw Error('Informe valor positivo e data válida.');guard(date.slice(0,7));if(old?.date)guard(old.date.slice(0,7));if(old)Object.assign(old,{v,date});else list.push({id:uid(),v,date});(db.receiptLedger??={})[ref]=list})}
 function editReceipt(ref,id){let r=receipts(ref).find(x=>x.id===id);if(!r)return;$('modal').close();modal('Editar recebimento',field('Valor (R$)','v',fmt(r.v),'text','required')+field('Data efetiva','date',r.date||now(),'date','required'),f=>storeReceipt(ref,id,f))}
 function deleteReceipt(ref,id){if(!confirm('Excluir recebimento?'))return;if(update(()=>{guard(ref);let list=receipts(ref),r=list.find(x=>x.id===id);if(r?.date)guard(r.date.slice(0,7));(db.receiptLedger??={})[ref]=list.filter(x=>x.id!==id)})){$('modal').close();sharedReceipt(ref)}}
 function readBackupFile(file){return new Promise((resolve,reject)=>{let reader=new FileReader();reader.onload=()=>resolve(String(reader.result));reader.onerror=()=>reject(Error('Falha na leitura'));reader.readAsText(file,'UTF-8')})}
 
 function restoreBackup(raw,confirmed=false){try{let obj=JSON.parse(String(raw).replace(/^\uFEFF/,'').trim());if(obj.version!==2||!Array.isArray(obj.cats)||!Array.isArray(obj.cards)||!Array.isArray(obj.purchases)||!Array.isArray(obj.assets)||!obj.cells||!obj.payments||!obj.closed||!/^\d{4}-(0[1-9]|1[0-2])$/.test(obj.start)||!Number.isSafeInteger(obj.initial))throw Error('Backup incompatível.');validateBase(obj);let count=Object.keys(obj.cells).length, purchases=obj.purchases.length;if(!confirmed&&!confirm('Substituir TODOS os dados deste dispositivo?\nInício: '+monthLabel(obj.start)+'\nValores: '+count+'\nRegistros de compras: '+purchases+'\nOs dados atuais serão substituídos, não mesclados.'))return false;let prev=db; migrateCategories(obj);validateBase(obj);try{localStorage.setItem('financas-before-restore',JSON.stringify(prev))}catch{throw Error('Não foi possível guardar a cópia de segurança anterior. Libere espaço antes de restaurar.')}db=obj;clearLindaFallback();if(!save(JSON.stringify(prev))){db=prev;refreshUndoButton();return false}month=db.start;year=Number(month.slice(0,4));filterMonth='';resetEntryFilters();page='overview';render();$('notice').textContent='Importação concluída: '+count+' valores e '+purchases+' registros de compras. Dados anteriores substituídos.';alert('Importação concluída. Visão Geral aberta em '+monthLabel(month)+'.');return true}catch(e){alert('Não foi possível restaurar: '+e.message);return false}}
-function action(a){let {act,id,m,n}=a.dataset;switch(act){case 'payrollAddDiscount':{let el=$('payrollDiscounts');if(el){let row=document.createElement('div');row.className='line';row.innerHTML='<input name="payrollDiscountName" placeholder="Descrição" aria-label="Descrição do desconto"><input name="payrollDiscountValue" type="number" min="0" step="0.01" placeholder="R$ 0,00" aria-label="Valor do desconto"><button type="button" data-act="payrollRemoveDiscount">Excluir</button>';el.appendChild(row);payrollRefresh()}break}case 'payrollRemoveDiscount':a.closest('.line')?.remove();payrollRefresh();break;case 'payrollSaveProfile':payrollSaveProfile();break;case 'payrollDeleteProfile':{let v=$('payrollForm').elements.namedItem('payrollProfile').value;if(v!==''&&confirm('Excluir perfil salvo?')){let a=payrollProfiles();a.splice(Number(v),1);localStorage.setItem('financas-payroll-profiles',JSON.stringify(a));payrollDraft=payrollSnapshot();render()}break}case 'payrollOpen':if(payrollTab)payrollDraft=payrollSnapshot();payrollTab=true;render();break;case 'payrollInvest':payrollDraft=payrollSnapshot();payrollTab=false;render();break;case 'cloudVerify':void cloudVerify(id);break;case 'simRateRefresh':void simUpdateDI(true);break;case 'simUseReserve':simUseReserve();break;case 'simSave':simSave();break;case 'simLoad':simLoad(id);break;case 'simDelete':simDelete(id);break;case 'simReset':simReset();break;case 'undoLast':undoLastOperation();break;case 'theme':toggleTheme();break;case 'inboxOpen':void inboxOpen();break;case 'inboxActivate':inboxActivate();break;case 'inboxConnect':inboxConnect();break;case 'inboxKeys':inboxKeys();break;case 'inboxDisconnect':inboxDisconnect();break;case 'inboxFinals':inboxEditFinals(id);break;case 'inboxApplyMonth':inboxApplyMonth();break;case 'inboxReload':void inboxReload();break;case 'wifeCardFinal':editWifeCardFinal();break;case 'csvImport':csvImport();break;case 'thirdReceipt':editThirdReceipt(id);break;case 'thirdDeleteReceipt':deleteThirdReceipt(id,m);break;case 'thirdPdf':saveSharedPdf(id);break;case 'updateApp':updateApp(a);break;case 'editReceipt':editReceipt(m,id);break;case 'deleteReceipt':deleteReceipt(m,id);break;case 'reserveMovementDetailsOpen':$('modal').close();reservedDetails(id);break;case 'reservedOpen':reservedOpen(m);break;case 'reservedDetails':reservedDetails(id);break;case 'reservedDeposit':reservedDeposit(id);break;case 'reservedCancel':reservedCancel(id);break;case 'reservedWithdraw':reservedWithdraw(id,m);break;case 'reservedExtra':reservedWithdraw(id,'',true);break;case 'reservedYield':reservedYield(id);break;case 'reservedReverse':reservedReverse(id,m);break;case 'reservedReverseYield':reservedReverse(id,m,true);break;case 'reserveSetup':reserveSetup();break;case 'reserveYield':reserveYield();break;case 'editManualShared':editManualSharedExpense(id,m||month);break;case 'deleteManualShared':deleteManualSharedExpense(id,m||month);break;case 'editAdjustment':editAdjustment(id,m||month);break;case 'deleteAdjustment':deleteAdjustment(id,m||month);break;case 'sharedReceipt':sharedReceipt();break;case 'sharedPdf':saveSharedPdf();break;case 'month':selectMonth(shift(month,Number(n)));break;case 'chooseMonth':chooseReferenceMonth();break;case 'entryStep':filterMonth=shift(filterMonth||month,Number(n));selectMonth(filterMonth);break;case 'cell':editCell(id,m);break;case 'editManualCell':if(!guarded(m)){$('modal').close();editManualCell(id,m)}break;case 'editLegacyCategory':editCategoryEntry('',id,m,true);break;case 'deleteLegacyCategory':deleteLegacyCategory(id,m);break;case 'newCategoryEntry':editCategoryEntry('',id,m||filterMonth||month);break;case 'editCategoryEntry':editCategoryEntry(id,'',m||filterMonth||month);break;case 'deleteCategoryEntry':deleteCategoryEntry(id,m||filterMonth||month);break;case 'pay':editPay(id,m);break;case 'newPurchase':newPurchase();break;case 'searchPurchases':searchPurchases();break;case 'entryFilters':entryFilters();break;case 'clearEntryFilters':clearEntryFilters();break;case 'editPurchase':editPurchase(id,m);break;case 'deletePurchase':deletePurchase(id,m);break;case 'asset':editAsset(id);break;case 'assetHistory':assetHistory(id);break;case 'category':editCategory(id);break;case 'card':editCard(id);break;case 'removeCat':if([db.lindaId,db.reserveId,db.redemptionId,db.cashId,db.maeId,db.gabyId].includes(id)||db.directEntries.some(r=>r.cat===id)||categoryRows(null,id).length||Object.keys(db.cells).some(k=>k.startsWith(id+'|')))alert('Categoria com histórico não pode ser excluída.');else if(confirm('Excluir categoria?'))update(()=>db.cats=db.cats.filter(c=>c.id!==id));break;case 'cloudConnect':cloudConnect();break;case 'cloudNow':void cloudTick(true);break;case 'cloudHistory':void cloudHistory();break;case 'cloudRestore':void cloudRestore(id);break;case 'cloudDisconnect':cloudDisconnect();break;case 'backupCloud':void shareBackup();break;case 'backup':{let b=backupFileData(db);download(b.blob,b.name);break;}case 'restore':$('restoreFile').click();break;case 'restoreText':restoreBackup($('restoreText').value);break;case 'previousBackup':{let raw=localStorage.getItem('financas-before-restore');if(!raw)alert('Nenhuma cópia anterior disponível.');else restoreBackup(raw);break;}case 'dismiss':$('modal').close();break;}}
+function action(a){let {act,id,m,n}=a.dataset;switch(act){case 'payrollAddDiscount':{let el=$('payrollDiscounts');if(el){let row=document.createElement('div');row.className='line';row.innerHTML='<input name="payrollDiscountName" placeholder="Descrição" aria-label="Descrição do desconto"><input name="payrollDiscountValue" type="number" min="0" step="0.01" placeholder="R$ 0,00" aria-label="Valor do desconto"><button type="button" data-act="payrollRemoveDiscount">Excluir</button>';el.appendChild(row);payrollRefresh()}break}case 'payrollRemoveDiscount':a.closest('.line')?.remove();payrollRefresh();break;case 'payrollSaveProfile':payrollSaveProfile();break;case 'payrollDeleteProfile':{let v=$('payrollForm').elements.namedItem('payrollProfile').value;if(v!==''&&confirm('Excluir perfil salvo?')){let a=payrollProfiles();a.splice(Number(v),1);localStorage.setItem('financas-payroll-profiles',JSON.stringify(a));payrollDraft=payrollSnapshot();render()}break}case 'payrollOpen':if(payrollTab)payrollDraft=payrollSnapshot();payrollTab=true;render();break;case 'payrollInvest':payrollDraft=payrollSnapshot();payrollTab=false;render();break;case 'cloudVerify':void cloudVerify(id);break;case 'simRateRefresh':void simUpdateDI(true);break;case 'simUseReserve':simUseReserve();break;case 'simSave':simSave();break;case 'simLoad':simLoad(id);break;case 'simDelete':simDelete(id);break;case 'simReset':simReset();break;case 'undoLast':undoLastOperation();break;case 'theme':toggleTheme();break;case 'inboxOpen':void inboxOpen();break;case 'inboxActivate':inboxActivate();break;case 'inboxConnect':inboxConnect();break;case 'inboxKeys':inboxKeys();break;case 'inboxDisconnect':inboxDisconnect();break;case 'inboxFinals':inboxEditFinals(id);break;case 'inboxApplyMonth':inboxApplyMonth();break;case 'inboxReload':void inboxReload();break;case 'wifeCardFinal':editWifeCardFinal();break;case 'csvImport':csvImport();break;case 'copyPurchase':{let source=entries(m).find(x=>x.id===id);if(source){if(source.v<0)refundEditor(source,true);else newPurchase(source)}break}
+case 'copyManualShared':editManualSharedExpense(id,m,true);break;
+case 'copyAdjustment':editAdjustment(id,m,true);break;
+case 'copyCategory':editCategoryEntry(id,'',m,false,true);break;
+case 'copyLegacy':editCategoryEntry('',id,m,true,true);break;
+case 'thirdEditReceipt':editThirdReceipt(id,m);break;
+case 'thirdReceipt':editThirdReceipt(id);break;case 'thirdDeleteReceipt':deleteThirdReceipt(id,m);break;case 'thirdPdf':saveSharedPdf(id);break;case 'updateApp':updateApp(a);break;case 'editReceipt':editReceipt(m,id);break;case 'deleteReceipt':deleteReceipt(m,id);break;case 'reserveMovementDetailsOpen':$('modal').close();reservedDetails(id);break;case 'reservedOpen':reservedOpen(m);break;case 'reservedDetails':if($('modal').open)$('modal').close();reservedDetails(id);break;case 'reservedDeposit':reservedDeposit(id);break;case 'reservedCancel':reservedCancel(id);break;case 'reservedWithdraw':reservedWithdraw(id,m);break;case 'reservedExtra':reservedWithdraw(id,'',true);break;case 'reservedYield':reservedYield(id);break;case 'reservedReverse':reservedReverse(id,m);break;case 'reservedReverseYield':reservedReverse(id,m,true);break;case 'reserveSetup':reserveSetup();break;case 'reserveYield':reserveYield();break;case 'editManualShared':editManualSharedExpense(id,m||month);break;case 'deleteManualShared':deleteManualSharedExpense(id,m||month);break;case 'editAdjustment':editAdjustment(id,m||month);break;case 'deleteAdjustment':deleteAdjustment(id,m||month);break;case 'sharedReceipt':sharedReceipt();break;case 'sharedPdf':saveSharedPdf();break;case 'month':selectMonth(shift(month,Number(n)));break;case 'chooseMonth':chooseReferenceMonth();break;case 'entryStep':filterMonth=shift(filterMonth||month,Number(n));selectMonth(filterMonth);break;case 'cell':editCell(id,m);break;case 'editManualCell':if(!guarded(m)){$('modal').close();editManualCell(id,m)}break;case 'editLegacyCategory':editCategoryEntry('',id,m,true);break;case 'deleteLegacyCategory':deleteLegacyCategory(id,m);break;case 'newCategoryEntry':editCategoryEntry('',id,m||filterMonth||month);break;case 'editCategoryEntry':editCategoryEntry(id,'',m||filterMonth||month);break;case 'deleteCategoryEntry':deleteCategoryEntry(id,m||filterMonth||month);break;case 'pay':editPay(id,m);break;case 'newPurchase':newPurchase();break;case 'searchPurchases':searchPurchases();break;case 'entryFilters':entryFilters();break;case 'clearEntryFilters':clearEntryFilters();break;case 'editPurchase':editPurchase(id,m);break;case 'deletePurchase':deletePurchase(id,m);break;case 'asset':editAsset(id);break;case 'assetHistory':assetHistory(id);break;case 'category':editCategory(id);break;case 'card':editCard(id);break;case 'removeCat':if([db.lindaId,db.reserveId,db.redemptionId,db.cashId,db.maeId,db.gabyId].includes(id)||db.directEntries.some(r=>r.cat===id)||categoryRows(null,id).length||Object.keys(db.cells).some(k=>k.startsWith(id+'|')))alert('Categoria com histórico não pode ser excluída.');else if(confirm('Excluir categoria?'))update(()=>db.cats=db.cats.filter(c=>c.id!==id));break;case 'cloudConnect':cloudConnect();break;case 'cloudNow':void cloudTick(true);break;case 'cloudHistory':void cloudHistory();break;case 'cloudRestore':void cloudRestore(id);break;case 'cloudDisconnect':cloudDisconnect();break;case 'backupCloud':void shareBackup();break;case 'backup':{let b=backupFileData(db);download(b.blob,b.name);break;}case 'restore':$('restoreFile').click();break;case 'restoreText':restoreBackup($('restoreText').value);break;case 'previousBackup':{let raw=localStorage.getItem('financas-before-restore');if(!raw)alert('Nenhuma cópia anterior disponível.');else restoreBackup(raw);break;}case 'dismiss':$('modal').close();break;}}
 async function workerVersion(worker){if(!worker)return null;return new Promise(resolve=>{let channel=new MessageChannel(),timer=setTimeout(()=>{channel.port1.close();resolve(null)},1500);channel.port1.onmessage=e=>{clearTimeout(timer);channel.port1.close();resolve(e.data?.version||null)};try{worker.postMessage({type:'GET_VERSION'},[channel.port2])}catch{clearTimeout(timer);channel.port1.close();resolve(null)}})}
 async function updateApp(button){if(button.disabled)return;if(navigator.onLine===false){$('notice').textContent='Sem internet. Seus dados continuam disponíveis offline.';return}if(!navigator.serviceWorker){$('notice').textContent='Atualização automática indisponível neste navegador.';return}
  button.disabled=true;let say=t=>{$('notice').textContent=t};say('Verificando atualizações…');try{let reg=await navigator.serviceWorker.getRegistration();if(!reg)reg=await navigator.serviceWorker.register('./sw.js',{updateViaCache:'none'});await reg.update();let deadline=Date.now()+30000,stable=0;
