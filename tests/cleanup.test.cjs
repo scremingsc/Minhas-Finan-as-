@@ -1,0 +1,33 @@
+const vm=require('node:vm'),fs=require('node:fs'),assert=require('node:assert/strict'),crypto=require('node:crypto').webcrypto;
+const code=fs.readFileSync('core.js','utf8')+'\n'+fs.readFileSync('app.js','utf8').replace(/^render\(\);inboxTick\(\);.*$/m,'');
+let data=new Map(),alerts=[],nodes={},date='2027-01-10T12:00:00Z';
+const defaultEl=()=>({disabled:false,addEventListener(){},close(){},querySelectorAll(){return[]},classList:{toggle(){}}});
+const FakeDate=class extends Date{constructor(...a){super(...(a.length?a:[date]))}static now(){return Date.parse(date)}};
+function setup(){let ctx=vm.createContext({Date:FakeDate,Intl,TextEncoder,TextDecoder,Blob,crypto,console,setInterval(){},setTimeout(){},innerWidth:393,navigator:{onLine:true},localStorage:{getItem:k=>data.get(k)??null,setItem:(k,v)=>data.set(k,v),removeItem:k=>data.delete(k)},alert:x=>alerts.push(x),confirm:()=>true,document:{getElementById:k=>nodes[k]??=defaultEl(),body:defaultEl(),addEventListener(){},createElement:()=>({type:'month'})},window:{addEventListener(){}}});vm.runInContext(code,ctx);vm.runInContext('render=()=>{};resetEntryFilters=()=>{};modal=(title,body,fn)=>{globalThis.modalBody=body;globalThis.submit=fn};download=(blob,name)=>{globalThis.blob=blob;globalThis.filename=name}',ctx);return {ctx,E:s=>vm.runInContext(s,ctx)}}
+(async()=>{
+ const {E}=setup();
+ const settings=E('settings()'),entries=E('entryView()');
+ assert.match(settings,/Salvar backup no iCloud Drive/);
+ assert.match(settings,/Restaurar backup/);
+ assert.match(settings,/Backup automático/);
+ assert.match(entries,/Compras recebidas/);
+ assert.match(entries,/Importar CSV/);
+ assert.match(E('sharedView()'),/sharedPdf/);
+ assert.doesNotMatch(settings+entries,/Exportar Excel|Dados e exportação|Lançamentos por categoria/);
+ assert.doesNotMatch(code,/function (exportX|importExcelFile|editDirect|directTable|cardView|balances|categoryEntriesPanel|editInitial)\(|case '(close|moveCat|export|deleteDirect)'/);
+ const html=fs.readFileSync('index.html','utf8'),sw=fs.readFileSync('sw.js','utf8');
+ assert.doesNotMatch(html+sw+code,/xlsx/i);
+ const listeners={};let cached=[];
+ vm.runInNewContext(sw,{URL,Request,self:{registration:{scope:'https://example.org/app/'},addEventListener:(k,f)=>listeners[k]=f,skipWaiting(){}},caches:{open:async()=>({addAll:async list=>{cached=list.map(r=>r.url.split('/').pop())}})}});
+ let promise;listeners.install({waitUntil(p){promise=p}});await promise;
+ for(const name of ['index.html','styles.css',...Array.from(html.matchAll(/<script src="([^"]+)"/g),m=>m[1])])assert.ok(cached.includes(name),name);
+ const backup=await E("backupFileData(db).blob").text();
+ let legacy=JSON.parse(backup);
+ legacy.directEntries=[{m:legacy.start,id:'old',cat:legacy.cashId,method:'cash',v:3500,share:10000,desc:'Histórico'}];
+ legacy.closed[legacy.start]=true;
+ assert.equal(E('restoreBackup('+JSON.stringify(JSON.stringify(legacy))+',true)'),true,alerts.join());
+ assert.equal(E("sharedRows(db.start).find(r=>r.desc==='Histórico').wife"),3500);
+ assert.equal(E('db.archivedClosed[db.start]'),true);
+ assert.equal(JSON.parse(await E('backupFileData(db).blob').text()).directEntries[0].v,3500);
+ console.log('PASS: cache, backup, registros históricos, CSV, recebidas e PDF');
+})().catch(e=>{console.error(e);process.exitCode=1});

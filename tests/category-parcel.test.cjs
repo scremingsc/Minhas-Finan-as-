@@ -16,7 +16,7 @@ assert.deepEqual(json('r.categoryParcelPlan'),{start:'2027-01',total:6});
 assert.deepEqual(json('categoryRows().map(categoryParcelLabel)'),['1/6','2/6','3/6','4/6','5/6','6/6']);
 assert.deepEqual(json('reservedSchedule(r).rows.filter(x=>x.kind==="resgate").map(x=>x.part)'),['1/6','2/6','3/6','4/6','5/6','6/6']);
 assert.equal(E("sharedRows('2027-03')[0].part"),'3/6');
-assert.equal(E("sharedSheet(['2027-03'])[1][2]"),'3/6');
+assert.equal(E("sharedTotals('2027-03').rows[0].part"),'3/6');
 assert.match(E("printReport(sharedTotals('2027-01'))"),/Tratamento<\/td><td>1\/6<\/td>/);
 assert.ok(E("buildSharedPdf(sharedTotals(month),month)").includes('<312F36> Tj'));
 E("reservedDetails(rid)");assert.match(E('modalBody'),/Resgate da parcela 6\/6/);
@@ -57,6 +57,6 @@ assert.deepEqual(json("categoryRows().filter(x=>x.seriesId==='legacy-series').ma
 open('',C,'2027-11');assert.equal(submit({cat:C,amount:'20,00',desc:'Sem reserva',repeatCategory:'on',repeatMonths:'2'}),true);
 assert.equal(E("categoryParcelLabel(categoryRows('2027-11',cat)[0])"),'');
 assert.equal(E("sharedRows('2027-11').length"),0);
-console.log('PASS: numeração em detalhes, PDF, despesas compartilhadas, resgates, Excel; edição/exclusão, resgate confirmado, undo, legado e cancelamento');
+console.log('PASS: numeração em detalhes, PDF, despesas compartilhadas, resgates; edição/exclusão, resgate confirmado, undo, legado e cancelamento');
 E(`$('modal').querySelector=s=>s==='h2'?{focus(){}}:null;categoryDetails(cat,'2027-03')`);
 assert.match(E("$('modal').innerHTML"),/Tratamento<small>Parcela 3\/6<\/small>/);

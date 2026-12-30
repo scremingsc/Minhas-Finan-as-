@@ -16,7 +16,7 @@ assert.equal(observed,nodes.nav);
 height=61;notify();assert.equal(styles['--sticky-nav-height'],'61px');
 height=69;resize();assert.equal(styles['--sticky-nav-height'],'69px');
 height=0;notify();assert.equal(styles['--sticky-nav-height'],'69px');
-for(const view of ['overview','entryView','sharedView','thirdView','investView','cardView']){
+for(const view of ['overview','entryView','sharedView','thirdView','investView']){
  const markup=E(view+'()');
  assert.match(markup,/class="toolbar date-nav no-print"/,view);
  assert.match(markup,/aria-label="Mês anterior"/,view);
