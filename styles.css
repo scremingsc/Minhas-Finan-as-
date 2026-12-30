@@ -90,3 +90,15 @@ dialog .csv-review td label{min-width:0}
 
 /* Keep search targets below both sticky bars when scrolling into view. */
 [data-entry-id]{scroll-margin-top:calc(var(--sticky-nav-height,56px) + 52px)}
+/* Visão Geral mensal */
+.monthly > details[data-overview-box]{background:var(--group-bg);border-color:var(--group-border)}
+.monthly > details[data-overview-box] > summary,.monthly > details[data-overview-box] > summary::after{color:var(--group-text)}
+.monthly > details[data-overview-box] > .line{border-color:var(--group-border)}
+.monthly > details{--group-bg:#fff1f1;--group-border:#e7b8bb;--group-text:#9e303b}
+.monthly > details[data-overview-box="income"]{--group-bg:#e7f6ee;--group-border:#9dcfb8;--group-text:#126347}
+.monthly > details[data-overview-box="invest"]{--group-bg:#eaf3ff;--group-border:#adc9ec;--group-text:#1d528d}
+body.dark .monthly > details{--group-bg:#3a252c;--group-border:#804750;--group-text:#ffaaaa}
+body.dark .monthly > details[data-overview-box="income"]{--group-bg:#18382f;--group-border:#397b62;--group-text:#85dfb3}
+body.dark .monthly > details[data-overview-box="invest"]{--group-bg:#1c3047;--group-border:#426b9e;--group-text:#96bfff}
+#undoLast{flex-shrink:0}
+@media(max-width:370px){#undoLast{font-size:13px;padding:8px}header strong{font-size:17px}}
