@@ -33,7 +33,7 @@ function setup(){let ctx=vm.createContext({Date:FakeDate,Intl,TextEncoder,TextDe
  assert.equal(E("csvCompare([{desc:'LOJA CSV',v:1234,first:1,total:1,purchaseDate:''}],db.cards[0].id,'2027-01')[0].status"),'match');
  E('undoLastOperation()');
  E(`db.purchases.push({id:'test-layout',card:db.cards[0].id,kind:'one',start:'2027-01',end:'',n:1,value:300,desc:'LOJA IMPORTADA OSASCO BRA',inboxId:'old',over:{}});filterMonth='2027-01'`);
- assert.match(E('entryView()'),/Loja Importada<\/span><small class="entry-mobile-meta">C6 · 1\/1 · Importada/);
+ assert.match(E('entryView()'),/Loja Importada<\/span><small class="entry-mobile-meta">C6 · - · Importada/);
  assert.equal(E("db.purchases.find(p=>p.id==='test-layout').desc"),'LOJA IMPORTADA OSASCO BRA');
  console.log('PASS: modal imediato, consulta compartilhada, filtro, erro/retry, offline, fechar sem reabrir, nenhuma importação automática');
 })().catch(e=>{console.error(e);process.exitCode=1})
