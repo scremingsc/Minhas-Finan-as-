@@ -112,3 +112,8 @@ body.dark .monthly > details[data-overview-box="invest"]{--group-bg:#1c3047;--gr
  .third-purchases td:first-child,.shared-expenses-table td:first-child{min-width:48px}
  .third-purchases,.shared-expenses-table{font-size:14px}
 }
+
+fieldset.inbox-item{min-inline-size:0;max-width:100%}
+.inbox-choice{display:flex;align-items:center;justify-content:space-between;gap:6px;flex-wrap:wrap}
+.inbox-choice button{min-height:44px}
+.inbox-item input[type=month]{min-width:0;width:100%;max-width:100%;box-sizing:border-box}
