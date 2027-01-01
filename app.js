@@ -1,5 +1,5 @@
 'use strict';
-const APP_VERSION='2.5.38';
+const APP_VERSION='2.5.39';
 // Presentation only: preserve the original installment identifier for matching and editing.
 function displayPart(part){return /^1\s*\/\s*1$/.test(String(part??'').trim())?'-':String(part??'')}
 const extraIncome=['Resgate','Comissão','Streaming','Mãe','Gaby','Linda ❤️','IRPF'];
@@ -890,13 +890,21 @@ function pixWithdrawals(m,actual=false){
  return (db.categoryEntries||[]).filter(x=>x.pix).filter(x=>x.funding&&(actual?fundingMonth(x):x.m)===m)
  .map(x=>({kind:'resgate',ref:x.m,date:x.funding.date,v:x.v,desc:'Pix · '+x.desc,pixId:x.id}))
 }
+function defaultPixCategory(){
+ const variable=db.cats.filter(c=>c.g==='variable'&&categoryExpense(c.id));
+ for(const name of ['outras','outras despesas','outros']){
+  const match=variable.find(c=>c.name.trim().toLocaleLowerCase('pt-BR')===name);
+  if(match)return match.id
+ }
+ return ''
+}
 function editPix(r=null,copy=false){
  let m=r?.m||filterMonth||month;
  if(guarded(m))return;
  let d=$('modal');if(d.open)d.close();
  let old=copy?null:r,available=fundingAvailable()+(old?.funding?.amount||0);
  let form=field('Valor (R$)','v',r?fmt(r.v):'','text','required')+purchaseDescriptionField('desc',r?.desc||'')+
- sel('Categoria da despesa','cat',[['','Selecione a categoria'],...categoryOptions().filter(([id])=>categoryExpense(id))],r?.cat||'')+
+ sel('Categoria da despesa','cat',[['','Selecione a categoria'],...categoryOptions().filter(([id])=>categoryExpense(id))],r?.cat??defaultPixCategory())+
  allocationFields('pix',r?.third,r?.share)+check('Debitar do saldo investido','debit',r?!!r.funding:true)+
  '<p class="muted">Saldo livre para esta compra · '+money(available)+'<br>Referência · '+esc(monthLabel(m))+'</p>';
  modal(old?'Editar compra via Pix':'Nova compra via Pix',form,f=>update(()=>{
