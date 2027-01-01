@@ -9,7 +9,10 @@ const submit=obj=>{E('globalThis.values='+JSON.stringify(obj));return E('submit(
 E("month=filterMonth='2027-04';db.start='2027-01';globalThis.card=db.cards[0].id;newPurchase()");
 const card=E('card'),body=E('modalBody');
 assert.match(body,/name="refund"\s*>Registrar como estorno/);
-assert.ok(body.indexOf('name="v"')<body.indexOf('name="refund"')&&body.indexOf('name="refund"')<body.indexOf('name="desc"'));
+const order=['card','v','desc','kind','destination','wifeCard','refund'].map(name=>body.indexOf('name="'+name+'"'));
+assert.ok(order.every((pos,i)=>pos>=0&&(!i||pos>order[i-1])));
+assert.ok(body.endsWith('Registrar como estorno</label>'));
+assert.equal(body.match(/name="refund"/g).length,1);
 E(`globalThis.label={firstChild:{}};
 globalThis.group={querySelector:()=>({querySelectorAll:()=>[]})};
 globalThis.part={dataset:{kind:'part'},querySelectorAll:()=>[]};
