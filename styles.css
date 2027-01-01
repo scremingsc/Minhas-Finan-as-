@@ -117,3 +117,7 @@ fieldset.inbox-item{min-inline-size:0;max-width:100%}
 .inbox-choice{display:flex;align-items:center;justify-content:space-between;gap:6px;flex-wrap:wrap}
 .inbox-choice button{min-height:44px}
 .inbox-item input[type=month]{min-width:0;width:100%;max-width:100%;box-sizing:border-box}
+
+.entry-expenses-table .card-refund .entry-value,
+.entry-expenses-table .card-refund .refund-label,
+.shared-expenses-table .card-refund td:not(.row-action-cell){color:var(--accent);font-weight:600}
