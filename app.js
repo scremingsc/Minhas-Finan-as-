@@ -1,5 +1,5 @@
 'use strict';
-const APP_VERSION='2.5.35';
+const APP_VERSION='2.5.36';
 // Presentation only: preserve the original installment identifier for matching and editing.
 function displayPart(part){return /^1\s*\/\s*1$/.test(String(part??'').trim())?'-':String(part??'')}
 const extraIncome=['Resgate','Comissão','Streaming','Mãe','Gaby','Linda ❤️','IRPF'];
@@ -374,7 +374,20 @@ function cell(id,m){let x=rawCell(id,m);let person=thirdPerson(id);if(person){le
  let rows=directRows(m,id).concat(categoryRows(m,id));if(!rows.length)return x;let v=x.v+rows.reduce((sum,r)=>sum+r.v,0);return {...x,v,done:(!x.v||x.done)&&rows.every(r=>r.done),partial:(!!x.v&&x.done||rows.some(r=>r.done))&&(!(!x.v||x.done)||rows.some(r=>!r.done))}}
 function pay(id,m){return db.payments[id+'|'+m]||{done:false,date:''}}
 let renderCardTotals=null;
-function entries(m){return db.purchases.map(p=>occurrence(p,m)).filter(Boolean)}function cardTotal(id,m){if(!renderCardTotals)return entries(m).filter(p=>p.card===id).reduce((s,p)=>s+p.v,0);let totals=renderCardTotals.get(m);if(!totals){totals=new Map();for(const p of entries(m))totals.set(p.card,(totals.get(p.card)||0)+p.v);renderCardTotals.set(m,totals)}return totals.get(id)||0}function activeCats(){return db.cats.filter(c=>c.id!==db.cashId)}function plan(m){if(m<db.start)return 0;return activeCats().reduce((s,c)=>s+sign(c.g)*cell(c.id,m).v,0)-db.cards.reduce((s,c)=>s+cardTotal(c.id,m),0)+reservedFlow(m,'resgate')-reservedFlow(m,'aporte')}function style(v){return v<0?'neg':'pos'}function tile(label,v){return `<div class="tile"><small>${label}</small><strong class="${style(v)}">${money(v)}</strong></div>`}function selectMonth(m){if(!/^\d{4}-(0[1-9]|1[0-2])$/.test(m))return;month=m;filterMonth=m;year=Number(m.slice(0,4));render()}function render(){renderCardTotals=new Map();try{cancelCategoryDrag();closeRowMenu();rememberOverviewBoxes();try{localStorage.setItem('financas-view-month',month)}catch{} $('nav').innerHTML=Object.entries(tabs).map(([k,v])=>`<button data-tab="${k}" class="${page===k?'active':''}">${v}</button>`).join('');$('view').innerHTML=({overview,entries:entryView,shared:sharedView,third:thirdView,invest:investView,simulator:simulatorView,settings})[page]();refreshUndoButton();if(page==='simulator'&&payrollTab)payrollRestoreDraft();}finally{renderCardTotals=null}}function movementKey(kind,id,m){return kind+'|'+id+'|'+m}
+function entries(m){return db.purchases.map(p=>occurrence(p,m)).filter(Boolean)}function cardTotal(id,m){if(!renderCardTotals)return entries(m).filter(p=>p.card===id).reduce((s,p)=>s+p.v,0);let totals=renderCardTotals.get(m);if(!totals){totals=new Map();for(const p of entries(m))totals.set(p.card,(totals.get(p.card)||0)+p.v);renderCardTotals.set(m,totals)}return totals.get(id)||0}function activeCats(){return db.cats.filter(c=>c.id!==db.cashId)}
+// O Pix já consta nas despesas. Seu resgate não é receita disponível.
+// O aporte complementar já sai do saldo, então descontamos apenas a parte
+// separada do investimento, sem repetir o débito a cada parcela.
+function investedAmountInPlan(m){
+ return fundingRows().reduce((sum,x)=>(x.pix?x.m:x.month)===m?sum+x.funding.amount:sum,0)
+}
+function plan(m){
+ if(m<db.start)return 0;
+ let categories=activeCats().reduce((s,c)=>s+sign(c.g)*cell(c.id,m).v,0);
+ let cards=db.cards.reduce((s,c)=>s+cardTotal(c.id,m),0);
+ return categories-cards+reservedFlow(m,'resgate')-reservedFlow(m,'aporte')-investedAmountInPlan(m)
+}
+function style(v){return v<0?'neg':'pos'}function tile(label,v){return `<div class="tile"><small>${label}</small><strong class="${style(v)}">${money(v)}</strong></div>`}function selectMonth(m){if(!/^\d{4}-(0[1-9]|1[0-2])$/.test(m))return;month=m;filterMonth=m;year=Number(m.slice(0,4));render()}function render(){renderCardTotals=new Map();try{cancelCategoryDrag();closeRowMenu();rememberOverviewBoxes();try{localStorage.setItem('financas-view-month',month)}catch{} $('nav').innerHTML=Object.entries(tabs).map(([k,v])=>`<button data-tab="${k}" class="${page===k?'active':''}">${v}</button>`).join('');$('view').innerHTML=({overview,entries:entryView,shared:sharedView,third:thirdView,invest:investView,simulator:simulatorView,settings})[page]();refreshUndoButton();if(page==='simulator'&&payrollTab)payrollRestoreDraft();}finally{renderCardTotals=null}}function movementKey(kind,id,m){return kind+'|'+id+'|'+m}
 function automaticReceipt(kind,id){return kind==='cell'&&(id===db.lindaId||!!thirdPerson(id))}
 function receiptVisualState(id,m,x=cell(id,m)){if(thirdPerson(id))return {done:!!x.done,partial:!!x.partial};if(id!==db.lindaId)return null;let t=sharedTotals(m);if(!t.rows.length&&legacyClosed(m))return {done:!!x.done,partial:!!x.partial};let total=t.rows.length?t.wife:x.v,received=t.received;return {done:total>0&&received>=total,partial:total>0&&received>0&&received<total}}
 function reserveMovement(kind,id){return kind==='cell'&&(id===db.reserveId||id===db.redemptionId)}
